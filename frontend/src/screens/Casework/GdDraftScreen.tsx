@@ -35,6 +35,8 @@ import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT, type StringKey } from '../../i18n';
 import { glassSurface } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -53,18 +55,27 @@ interface Props {
 }
 
 /** The form's own words for each field, so the warning names what to go and type. */
-const FIELD_LABEL: Record<string, string> = {
-  full_name: 'নাম — your name as you will sign it',
-  phone: 'মোবাইল — mobile number',
-  gd_nid: 'জাতীয় পরিচয় পত্র নং — NID number',
-  gd_father_name: 'পিতার নাম — father’s name',
-  gd_mother_name: 'মাতার নাম — mother’s name',
-  gd_permanent_address: 'ঠিকানা (স্থায়ী) — permanent address',
-  gd_present_address: 'ঠিকানা (বর্তমান) — present address',
+/**
+ * The identity block, by database column.
+ *
+ * Catalogue keys, and the catalogue keeps the official form's Bangla field name
+ * in both languages with only the gloss after the dash translated -- because
+ * নাম is what the duty officer's form says, whichever language the person who
+ * filled it in was reading.
+ */
+const FIELD_LABEL: Record<string, StringKey> = {
+  full_name: 'gdField.full_name',
+  phone: 'gdField.phone',
+  gd_nid: 'gdField.gd_nid',
+  gd_father_name: 'gdField.gd_father_name',
+  gd_mother_name: 'gdField.gd_mother_name',
+  gd_permanent_address: 'gdField.gd_permanent_address',
+  gd_present_address: 'gdField.gd_present_address',
 };
 
 const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { reportId } = route.params;
@@ -114,10 +125,8 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
     // Only the draft failing is worth interrupting for; the rest degrade.
     if (draftResult.status === 'rejected') {
       showDialog({
-        title: 'Could not load this draft',
-        message:
-          draftResult.reason?.message
-          ?? 'The server did not answer. Check your connection and try again.',
+        title: tr('gd.loadFailed'),
+        message: draftResult.reason?.message ?? tr('gd.loadFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -144,7 +153,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const generate = async () => {
-    setWorking('Writing your General Diary…');
+    setWorking(tr('gd.working'));
     try {
       const fresh = await caseworkService.generateDraft(reportId);
       setDraft(fresh);
@@ -152,7 +161,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
       setReadToEnd(false);
     } catch (error: any) {
       showDialog({
-        title: 'Could not write the narrative',
+        title: tr('gd.writeFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'cloud-offline',
@@ -164,7 +173,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const saveEdit = async () => {
     if (!draft) return;
-    setWorking('Saving…');
+    setWorking(tr('gd.saving'));
     try {
       const updated = await caseworkService.editDraft(draft.id, {
         narrative_bn: narrative,
@@ -176,7 +185,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
       setReadToEnd(false);
     } catch (error: any) {
       showDialog({
-        title: 'Could not save your change',
+        title: tr('gd.saveFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'cloud-offline',
@@ -189,13 +198,13 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
   const chooseThana = async (name: string) => {
     if (!draft) return;
     setPickingThana(false);
-    setWorking('Saving…');
+    setWorking(tr('gd.saving'));
     try {
       const updated = await caseworkService.editDraft(draft.id, { thana_name: name });
       setDraft(updated);
     } catch (error: any) {
       showDialog({
-        title: 'Could not save your change',
+        title: tr('gd.saveFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'cloud-offline',
@@ -207,13 +216,13 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const approve = async () => {
     if (!draft) return;
-    setWorking('Approving…');
+    setWorking(tr('gd.approving'));
     try {
       const updated = await caseworkService.approve(draft.id, draft.narrative_sha256);
       setDraft(updated);
     } catch (error: any) {
       showDialog({
-        title: 'Could not approve it',
+        title: tr('gd.approveFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'alert-circle-outline',
@@ -228,16 +237,14 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
     if (!draft) return;
     if (!profile || !profile.is_complete) {
       showDialog({
-        title: 'Your GD details are missing',
-        message:
-          'The form needs your name, mobile, NID, parents’ names and both addresses '
-          + 'before it can be printed.',
+        title: tr('gd.printBlocked'),
+        message: tr('gd.printBlockedDetail'),
         tone: 'warn',
         icon: 'document-text-outline',
         actions: [
-          { label: 'Not now' },
+          { label: tr('gd.notNow') },
           {
-            label: 'Add them',
+            label: tr('gd.addThem'),
             primary: true,
             onPress: () => navigation.navigate('GdProfile'),
           },
@@ -249,8 +256,8 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
       await Print.printAsync({ html: buildGdHtml({ draft, profile }) });
     } catch (error: any) {
       showDialog({
-        title: 'Could not print',
-        message: error?.message ?? 'Printing is not available on this phone.',
+        title: tr('gd.printFailed'),
+        message: error?.message ?? tr('gd.printFailedDetail'),
         tone: 'danger',
         icon: 'print-outline',
       });
@@ -261,23 +268,21 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
     if (!draft) return;
     await Clipboard.setStringAsync(narrativeForOnlineGd(draft));
     showDialog({
-      title: 'Copied',
-      message:
-        'In the Online GD app choose অন্যান্য আবেদন, then সাধারন ডায়রী করার আবেদন, '
-        + 'and paste this into বিবরণ.',
+      title: tr('gd.copied'),
+      message: tr('gd.copiedDetail'),
       icon: 'clipboard-outline',
     });
   };
 
   const saveGdNumber = async () => {
     if (!draft || !gdNumber.trim()) return;
-    setWorking('Saving…');
+    setWorking(tr('gd.saving'));
     try {
       const updated = await caseworkService.recordGdNumber(draft.id, gdNumber.trim());
       setDraft(updated);
     } catch (error: any) {
       showDialog({
-        title: 'Could not save your change',
+        title: tr('gd.saveFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'cloud-offline',
@@ -315,7 +320,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
   if (loading) {
     return (
       <View style={styles.centre}>
-        <ActivityIndicator size="large" color={t.brand} />
+        <ActivityIndicator size="large" color={t.brandInk} />
       </View>
     );
   }
@@ -327,11 +332,21 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconButton}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.iconButton}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>General Diary</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('GdProfile')} style={styles.iconButton}>
+        <Text style={styles.headerTitle}>{tr('gd.title')}</Text>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('GdProfile')}
+          style={styles.iconButton}
+          accessibilityRole="button"
+          accessibilityLabel={tr('gd.yourDetailsAria')}
+        >
           <Ionicons name="person-circle-outline" size={24} color={t.text} />
         </TouchableOpacity>
       </View>
@@ -348,26 +363,24 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
         {profileIncomplete && (
           <View style={[styles.card, styles.cardWarn]}>
             <View style={styles.warnHead}>
-              <Ionicons name="alert-circle-outline" size={20} color={t.warn} />
-              <Text style={styles.warnTitle}>Your GD details are missing</Text>
+              <Ionicons name="alert-circle-outline" size={20} color={t.warnInk} />
+              <Text style={styles.warnTitle}>{tr('gd.detailsMissing')}</Text>
             </View>
-            <Text style={styles.cardHint}>
-              The General Diary form asks for these above your statement. You
-              type them once and every GD you make uses them. You can still
-              read and approve the draft without them — but it cannot be
-              printed.
-            </Text>
+            <Text style={styles.cardHint}>{tr('gd.detailsMissingHint')}</Text>
             {(profile?.missing_fields ?? Object.keys(FIELD_LABEL)).map(field => (
               <Text key={field} style={styles.missingItem}>
-                •  {FIELD_LABEL[field] ?? field}
+                •  {FIELD_LABEL[field] ? tr(FIELD_LABEL[field]) : field}
               </Text>
             ))}
             <TouchableOpacity
               style={styles.primaryButton}
               onPress={() => navigation.navigate('GdProfile')}
+              accessibilityRole="button"
+              accessibilityLabel={tr('gd.addDetails')}
+              accessibilityHint={tr('gd.addDetailsHint')}
             >
               <Ionicons name="person-add-outline" size={18} color={t.onBrand} />
-              <Text style={styles.primaryButtonText}>Add your details</Text>
+              <Text style={styles.primaryButtonText}>{tr('gd.addDetails')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -377,9 +390,9 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
             <MaterialCommunityIcons
               name="file-document-edit-outline"
               size={44}
-              color={t.brand}
+              color={t.brandInk}
             />
-            <Text style={styles.emptyTitle}>Write the General Diary</Text>
+            <Text style={styles.emptyTitle}>{tr('gd.writeTitle')}</Text>
             <Text style={styles.emptyBody}>
               Your report becomes a formal Bangla GD application addressed to the
               right thana. You read it, change anything you want, and approve it.
@@ -387,22 +400,34 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
               Meridian does not file it. You print it and take it to the thana, or
               paste it into the police’s own Online GD app.
             </Text>
-            <TouchableOpacity style={styles.primaryButton} onPress={generate}>
-              <Text style={styles.primaryButtonText}>Generate GD</Text>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={generate}
+              accessibilityRole="button"
+              accessibilityLabel={tr('gd.generateAria')}
+              accessibilityHint={tr('gd.generateHint')}
+            >
+              <Text style={styles.primaryButtonText}>{tr('gd.generate')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
             {/* Thana */}
             <View style={styles.card}>
-              <Text style={styles.cardLabel}>Addressed to the officer-in-charge of</Text>
+              <Text style={styles.cardLabel}>{tr('gd.addressedTo')}</Text>
               <View style={styles.thanaRow}>
                 <Text style={styles.thanaName}>
-                  {draft.thana_name || 'No station chosen yet'}
+                  {draft.thana_name || tr('gd.noStation')}
                 </Text>
                 {!approved && (
-                  <TouchableOpacity onPress={openThanaPicker}>
-                    <Text style={styles.link}>Change</Text>
+                  <TouchableOpacity
+                    onPress={openThanaPicker}
+                    accessibilityRole="button"
+                    // "Change" alone appears on a screen with several things
+                    // that could be changed. The label names the one.
+                    accessibilityLabel={tr('gd.changeStationAria')}
+                  >
+                    <Text style={styles.link}>{tr('gd.change')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -419,7 +444,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
                   style={styles.input}
                   value={thanaQuery}
                   onChangeText={setThanaQuery}
-                  placeholder="Search police stations"
+                  placeholder={tr('gd.searchStations')}
                   placeholderTextColor={t.textFaint}
                   autoFocus
                 />
@@ -428,12 +453,22 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
                     key={name}
                     style={styles.thanaOption}
                     onPress={() => chooseThana(name)}
+                    accessibilityRole="button"
+                    // The station name is a proper noun and is read as it is
+                    // written; the label adds what choosing it does.
+                    accessibilityLabel={tr('gd.fileAtAria', { name })}
                   >
                     <Text style={styles.thanaOptionText}>{name}</Text>
                   </TouchableOpacity>
                 ))}
-                <TouchableOpacity onPress={() => setPickingThana(false)}>
-                  <Text style={[styles.link, { marginTop: space.sm }]}>Cancel</Text>
+                <TouchableOpacity
+                  onPress={() => setPickingThana(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('gd.cancelStationAria')}
+                >
+                  <Text style={[styles.link, { marginTop: space.sm }]}>
+                    {tr('common.cancel')}
+                  </Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -443,8 +478,12 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
               <View style={styles.thanaRow}>
                 <Text style={styles.cardLabel}>আপনার বিবরণ</Text>
                 {!approved && !editing && (
-                  <TouchableOpacity onPress={() => setEditing(true)}>
-                    <Text style={styles.link}>Edit</Text>
+                  <TouchableOpacity
+                    onPress={() => setEditing(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('gd.editStatementAria')}
+                  >
+                    <Text style={styles.link}>{tr('gd.edit')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -464,11 +503,19 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
                         setNarrative(draft.narrative_bn);
                         setEditing(false);
                       }}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('gd.discardAria')}
                     >
-                      <Text style={styles.link}>Cancel</Text>
+                      <Text style={styles.link}>{tr('common.cancel')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={saveEdit}>
-                      <Text style={[styles.link, styles.linkStrong]}>Save</Text>
+                    <TouchableOpacity
+                      onPress={saveEdit}
+                      accessibilityRole="button"
+                      accessibilityLabel={tr('gd.saveStatementAria')}
+                    >
+                      <Text style={[styles.link, styles.linkStrong]}>
+                        {tr('common.save')}
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 </>
@@ -482,58 +529,77 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
             {/* What the officer will ask for */}
             {draft.missing_details.length > 0 && !approved && (
               <View style={[styles.card, styles.cardWarn]}>
-                <Text style={styles.cardLabel}>The duty officer will ask you for</Text>
+                <Text style={styles.cardLabel}>{tr('gd.officerWillAsk')}</Text>
                 {draft.missing_details.map(item => (
                   <Text key={item} style={styles.missingItem}>
                     •  {item}
                   </Text>
                 ))}
-                <Text style={styles.cardHint}>
-                  Add anything you actually know by tapping Edit. Leave the rest —
-                  you cannot invent a detail on a police document.
-                </Text>
+                <Text style={styles.cardHint}>{tr('gd.officerWillAskHint')}</Text>
               </View>
             )}
 
             {/* The gate */}
             {!approved ? (
               <View style={styles.card}>
-                <Text style={styles.cardLabel}>Before you can print or copy</Text>
-                <Text style={styles.cardHint}>
-                  You are the one signing this. Read it to the end, then approve it.
-                </Text>
+                <Text style={styles.cardLabel}>{tr('gd.beforePrint')}</Text>
+                <Text style={styles.cardHint}>{tr('gd.beforePrintHint')}</Text>
                 <TouchableOpacity
                   style={[styles.primaryButton, !readToEnd && styles.buttonDisabled]}
                   onPress={approve}
                   disabled={!readToEnd || editing}
+                  accessibilityRole="button"
+                  // The gate is the point of this control, so the label says
+                  // which gate is shut. A screen reader announcing "dimmed" and
+                  // nothing else leaves the user with no way to work out that
+                  // scrolling is what unlocks it -- and "scroll to the end" is a
+                  // visual instruction that a reader satisfies differently.
+                  accessibilityLabel={
+                    readToEnd
+                      ? tr('gd.approveReadAria')
+                      : tr('gd.approveScrollAria')
+                  }
+                  accessibilityState={{ disabled: !readToEnd || editing }}
                 >
                   <Text style={styles.primaryButtonText}>
-                    {readToEnd ? 'I have read this — approve' : 'Scroll to the end to approve'}
+                    {readToEnd ? tr('gd.approveRead') : tr('gd.approveScroll')}
                   </Text>
                 </TouchableOpacity>
                 {editing && (
-                  <Text style={styles.blockedReason}>Save your edit first.</Text>
+                  <Text style={styles.blockedReason}>{tr('gd.saveEditFirst')}</Text>
                 )}
               </View>
             ) : (
               <View style={[styles.card, styles.cardOk]}>
                 <View style={styles.thanaRow}>
-                  <Ionicons name="checkmark-circle" size={20} color={t.ok} />
-                  <Text style={styles.approvedText}>Approved — ready to file</Text>
+                  <Ionicons name="checkmark-circle" size={20} color={t.okInk} />
+                  <Text style={styles.approvedText}>{tr('gd.approved')}</Text>
                 </View>
 
-                <TouchableOpacity style={styles.primaryButton} onPress={print}>
+                <TouchableOpacity
+                  style={styles.primaryButton}
+                  onPress={print}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('gd.print')}
+                  accessibilityHint={tr('gd.printHint')}
+                >
                   <Ionicons name="print-outline" size={18} color={t.onBrand} />
-                  <Text style={styles.primaryButtonText}>Print the form</Text>
+                  <Text style={styles.primaryButtonText}>{tr('gd.print')}</Text>
                 </TouchableOpacity>
                 <Text style={styles.cardHint}>
                   Print two copies, sign both, and hand them to the duty officer.
                   He keeps one and signs the other back to you with the GD number.
                 </Text>
 
-                <TouchableOpacity style={styles.secondaryButton} onPress={copyNarrative}>
-                  <Ionicons name="copy-outline" size={18} color={t.brand} />
-                  <Text style={styles.secondaryButtonText}>Copy for the Online GD app</Text>
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={copyNarrative}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('gd.copyAria')}
+                  accessibilityHint={tr('gd.copyHint')}
+                >
+                  <Ionicons name="copy-outline" size={18} color={t.brandInk} />
+                  <Text style={styles.secondaryButtonText}>{tr('gd.copy')}</Text>
                 </TouchableOpacity>
                 <Text style={styles.cardHint}>
                   অন্যান্য আবেদন → সাধারন ডায়রী করার আবেদন → paste into বিবরণ.
@@ -545,7 +611,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
             {/* Closing the loop */}
             {approved && (
               <View style={styles.card}>
-                <Text style={styles.cardLabel}>Got a GD number?</Text>
+                <Text style={styles.cardLabel}>{tr('gd.gotNumber')}</Text>
                 <Text style={styles.cardHint}>
                   Whatever the thana wrote on your copy. We did not file it, so
                   this is the only record we have that it happened.
@@ -555,42 +621,67 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
                     style={[styles.input, styles.gdNumberInput]}
                     value={gdNumber}
                     onChangeText={setGdNumber}
-                    placeholder="GD no."
+                    placeholder={tr('gd.numberPlaceholder')}
                     placeholderTextColor={t.textFaint}
                   />
-                  <TouchableOpacity style={styles.saveSmall} onPress={saveGdNumber}>
-                    <Text style={styles.saveSmallText}>Save</Text>
+                  <TouchableOpacity
+                    style={styles.saveSmall}
+                    onPress={saveGdNumber}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('gd.saveNumberAria')}
+                  >
+                    <Text style={styles.saveSmallText}>{tr('common.save')}</Text>
                   </TouchableOpacity>
                 </View>
                 {draft.gd_number ? (
-                  <Text style={styles.recorded}>Recorded: {draft.gd_number}</Text>
+                  <Text style={styles.recorded}>
+                    {tr('gd.recorded', { number: draft.gd_number })}
+                  </Text>
                 ) : null}
               </View>
             )}
 
             {/* Where else */}
             <View style={styles.card}>
-              <Text style={styles.cardLabel}>Where else you can take this</Text>
+              <Text style={styles.cardLabel}>{tr('gd.whereElse')}</Text>
               {channels.map(channel => (
                 <TouchableOpacity
                   key={channel.number}
                   style={styles.channel}
                   onPress={() => Linking.openURL(`tel:${channel.number.replace(/[^0-9+]/g, '')}`)}
+                  accessibilityRole="button"
+                  // The number is spelled out digit by digit so a reader does
+                  // not say "nine hundred and ninety-nine", and the reason is
+                  // included because the three rows differ only by it.
+                  accessibilityLabel={tr('gd.callAria', {
+                    label: tr(channel.label),
+                    digits: channel.number
+                      .replace(/[^0-9+]/g, '')
+                      .split('')
+                      .join(' '),
+                    reason: tr(channel.reason),
+                  })}
                 >
-                  <Ionicons name="call-outline" size={18} color={t.brand} />
+                  <Ionicons name="call-outline" size={18} color={t.brandInk} />
                   <View style={styles.channelText}>
                     <Text style={styles.channelLabel}>
-                      {channel.label} · {channel.number}
+                      {tr(channel.label)} · {channel.number}
                     </Text>
-                    <Text style={styles.channelReason}>{channel.reason}</Text>
+                    <Text style={styles.channelReason}>{tr(channel.reason)}</Text>
                   </View>
                 </TouchableOpacity>
               ))}
             </View>
 
             {!approved && (
-              <TouchableOpacity style={styles.regenerate} onPress={generate}>
-                <Text style={styles.link}>Write it again from my report</Text>
+              <TouchableOpacity
+                style={styles.regenerate}
+                onPress={generate}
+                accessibilityRole="button"
+                accessibilityLabel={tr('gd.regenerateAria')}
+                accessibilityHint={tr('gd.regenerateHint')}
+              >
+                <Text style={styles.link}>{tr('gd.regenerate')}</Text>
               </TouchableOpacity>
             )}
           </>
@@ -599,7 +690,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
 
       {working && (
         <View style={styles.overlay}>
-          <ActivityIndicator size="large" color={t.brand} />
+          <ActivityIndicator size="large" color={t.brandInk} />
           <Text style={styles.overlayText}>{working}</Text>
         </View>
       )}
@@ -655,7 +746,7 @@ StyleSheet.create({
     },
     cardWarn: { borderColor: t.warn },
     warnHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    warnTitle: {      ...type.bodyStrong, color: t.warn,},
+    warnTitle: {      ...type.bodyStrong, color: t.warnInk,},
     cardOk: { borderColor: t.ok },
     cardLabel: {
       ...type.overline,
@@ -676,7 +767,7 @@ StyleSheet.create({
       justifyContent: 'space-between',
     },
     thanaName: {      ...type.bodyStrong, color: t.text,flex: 1 },
-    link: {      ...type.label, color: t.brand,},
+    link: {      ...type.label, color: t.brandInk,},
     linkStrong: { fontFamily: fontFamily.bodySemi,},
     thanaOption: {
       paddingVertical: space.sm,
@@ -739,7 +830,7 @@ StyleSheet.create({
     buttonDisabled: { backgroundColor: t.surfaceRaised },
     blockedReason: {
       ...type.caption,
-      color: t.warn,
+      color: t.warnInk,
       marginTop: space.sm,
       textAlign: 'center',
     },
@@ -756,10 +847,10 @@ StyleSheet.create({
       gap: space.sm,
       marginTop: space.lg,
     },
-    secondaryButtonText: {      ...type.bodyStrong, color: t.brand,},
+    secondaryButtonText: {      ...type.bodyStrong, color: t.brandInk,},
     approvedText: {
       ...type.bodyStrong,
-      color: t.ok,
+      color: t.okInk,
       marginLeft: space.sm,
       flex: 1,
     },
@@ -783,7 +874,7 @@ StyleSheet.create({
       justifyContent: 'center',
     },
     saveSmallText: { fontFamily: fontFamily.bodySemi, color: t.onBrand,},
-    recorded: {      ...type.small, color: t.ok, marginTop: space.sm },
+    recorded: {      ...type.small, color: t.okInk, marginTop: space.sm },
 
     channel: {
       flexDirection: 'row',

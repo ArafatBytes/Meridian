@@ -4,6 +4,8 @@ import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo
 import { useTheme } from '../theme/ThemeProvider';
 import { useStyles } from '../theme/useStyles';
 import type { Palette } from '../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../i18n';
 import { fontFamily, radius, space, type } from '../theme/type';
 import { Sheet } from './motion';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +29,7 @@ export const SOSCameraModal: React.FC<SOSCameraModalProps> = ({
     onError,
 }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
     const [permission, requestPermission] = useCameraPermissions();
     // `recordAsync` records audio by default, and on Android that needs the
@@ -190,7 +193,7 @@ export const SOSCameraModal: React.FC<SOSCameraModalProps> = ({
         for (const attempt of attempts) {
             const camera = cameraRef.current;
             if (!camera) {
-                lastMessage = 'The camera closed before recording could start.';
+                lastMessage = tr('camera.closedEarly');
                 console.error(`SOS camera: "${attempt.label}" skipped — camera gone.`);
                 break;
             }
@@ -206,7 +209,7 @@ export const SOSCameraModal: React.FC<SOSCameraModalProps> = ({
                 // Resolving without a file means something stopped the recording
                 // — almost always `stopRecording()` from the countdown. Retrying
                 // would race the same thing again.
-                lastMessage = 'The recording was stopped before any video was written.';
+                lastMessage = tr('camera.stoppedEarly');
                 console.error(`SOS camera: "${attempt.label}" returned no file.`);
                 break;
             } catch (problem: unknown) {
@@ -226,7 +229,7 @@ export const SOSCameraModal: React.FC<SOSCameraModalProps> = ({
         setIsRecording(false);
         onError(
             `${lastMessage} Check that camera and microphone are allowed for ` +
-                'Meridian in Android settings, and that no other app is using the camera.',
+                tr('camera.checkSettings'),
         );
     };
 
@@ -260,13 +263,28 @@ export const SOSCameraModal: React.FC<SOSCameraModalProps> = ({
             // which in dark mode was the brightest thing on the phone.
             <Sheet visible={visible} onClose={onClose} contentStyle={styles.permissionCard}>
                 <Ionicons name="camera" size={48} color={t.textSoft} style={styles.permissionIcon} />
-                <Text style={styles.permissionTitle}>Camera Access Required</Text>
-                <Text style={styles.permissionText}>Meridian needs camera access to record emergency evidence.</Text>
-                <TouchableOpacity style={styles.button} onPress={requestPermission}>
-                    <Text style={styles.buttonText}>Enable Camera</Text>
+                <Text style={styles.permissionTitle}>{tr('camera.permissionTitle')}</Text>
+                <Text style={styles.permissionText}>{tr('camera.permissionText')}</Text>
+                <TouchableOpacity
+                    style={styles.button}
+                    onPress={requestPermission}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('camera.enableAria')}
+                    // B19. Worth a hint because the consequence of declining is
+                    // not what a user would assume: the SOS still goes out, with
+                    // the location and without a video. Somebody who thinks
+                    // refusing the camera refuses the alarm may refuse the alarm.
+                    accessibilityHint={tr('camera.enableHint')}
+                >
+                    <Text style={styles.buttonText}>{tr('camera.enable')}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.button, styles.cancelButton]} onPress={onClose}>
-                    <Text style={styles.buttonTextSecondary}>Cancel</Text>
+                <TouchableOpacity
+                    style={[styles.button, styles.cancelButton]}
+                    onPress={onClose}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('common.cancel')}
+                >
+                    <Text style={styles.buttonTextSecondary}>{tr('common.cancel')}</Text>
                 </TouchableOpacity>
             </Sheet>
         );
@@ -354,7 +372,7 @@ export const SOSCameraModal: React.FC<SOSCameraModalProps> = ({
                 <View style={styles.overlay}>
                     <View style={styles.topBar}>
                         <View style={styles.badge}>
-                            <Text style={styles.badgeText}>EMERGENCY MODE</Text>
+                            <Text style={styles.badgeText}>{tr('camera.emergencyMode')}</Text>
                         </View>
                     </View>
 
@@ -362,12 +380,12 @@ export const SOSCameraModal: React.FC<SOSCameraModalProps> = ({
                         <Text style={styles.timerLarge}>{countdown}</Text>
                         <View style={styles.recordingIndicator}>
                             <Animated.View style={[styles.redDot, { opacity: pulseAnim }]} />
-                            <Text style={styles.recordingText}>Recording Evidence...</Text>
+                            <Text style={styles.recordingText}>{tr('camera.recording')}</Text>
                         </View>
                     </View>
 
                     <View style={styles.bottomBar}>
-                        <Text style={styles.footerText}>Video sends automatically in 10s</Text>
+                        <Text style={styles.footerText}>{tr('camera.autoSend')}</Text>
                     </View>
                 </View>
             </View>

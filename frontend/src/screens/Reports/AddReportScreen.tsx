@@ -27,6 +27,9 @@ import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+import type { CrimeCategory } from '../../types/contracts/crime';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { crimeLabel, useT, type StringKey } from '../../i18n';
 import { glassSurface, lift } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -46,23 +49,35 @@ const Grad = LinearGradient as any;
  * source; this is the one place that rule is not followed, so it is written
  * down rather than left to be inferred from a missing element.
  */
-const ENGINE_LABEL: Record<string, string> = {
-  gemini: 'live',
-  replay: 'rehearsed',
-  ollama: 'on this device',
-  none: 'unavailable',
+const ENGINE_LABEL: Record<string, StringKey> = {
+  gemini: 'engine.gemini',
+  replay: 'engine.replay',
+  ollama: 'engine.ollama',
+  none: 'engine.none',
 };
 
-/** The seven cues, in the order the model answers them. */
-const CUE_ORDER: Array<[string, string]> = [
-  ['physical_confrontation', 'Physical confrontation'],
-  ['weapon_visible', 'Weapon visible'],
-  ['property_damage', 'Property damage'],
-  ['forced_entry', 'Forced entry'],
-  ['unwanted_pursuit', 'Unwanted pursuit'],
-  ['struggle_over_property', 'Struggle over property'],
-  ['goods_concealed', 'Goods concealed'],
+/**
+ * The seven cues, in the order the model answers them.
+ *
+ * Catalogue keys rather than English, since B20's second slice. The order is
+ * the model's and has to stay fixed; the words are the reader's.
+ */
+const CUE_ORDER: Array<[string, StringKey]> = [
+  ['physical_confrontation', 'cue.physical_confrontation'],
+  ['weapon_visible', 'cue.weapon_visible'],
+  ['property_damage', 'cue.property_damage'],
+  ['forced_entry', 'cue.forced_entry'],
+  ['unwanted_pursuit', 'cue.unwanted_pursuit'],
+  ['struggle_over_property', 'cue.struggle_over_property'],
+  ['goods_concealed', 'cue.goods_concealed'],
 ];
+
+/** The three answers a cue can come back with. */
+const CUE_ANSWER: Record<string, StringKey> = {
+  yes: 'cue.yes',
+  no: 'cue.no',
+  unclear: 'cue.unclear',
+};
 
 const CUE_ICON: Record<string, any> = {
   yes: 'alert-circle',
@@ -82,19 +97,29 @@ interface AddReportScreenProps {
   navigation: any;
 }
 
-const CRIME_CATEGORIES = [
-  { id: 'theft', label: 'Theft', icon: 'bag-personal-outline' },
-  { id: 'assault', label: 'Assault', icon: 'hand-back-right-outline' },
-  { id: 'harassment', label: 'Harassment', icon: 'account-alert-outline' },
-  { id: 'vandalism', label: 'Vandalism', icon: 'hammer-wrench' },
-  { id: 'burglary', label: 'Burglary', icon: 'home-alert-outline' },
-  { id: 'robbery', label: 'Robbery', icon: 'wallet-outline' },
-  { id: 'fraud', label: 'Fraud', icon: 'credit-card-off-outline' },
-  { id: 'other', label: 'Other', icon: 'alert-circle-outline' },
+/**
+ * The eight categories and their icons.
+ *
+ * The labels are gone: they used to be written here *and* in
+ * `CRIME_CATEGORY_LABELS` in `types/contracts/crime.ts`, which is two places
+ * for one piece of text. The ids are the database enum and this table now
+ * carries only what the contract does not -- the icon -- while `crimeLabel`
+ * supplies the word in the reader's language.
+ */
+const CRIME_CATEGORIES: Array<{ id: CrimeCategory; icon: string }> = [
+  { id: 'theft', icon: 'bag-personal-outline' },
+  { id: 'assault', icon: 'hand-back-right-outline' },
+  { id: 'harassment', icon: 'account-alert-outline' },
+  { id: 'vandalism', icon: 'hammer-wrench' },
+  { id: 'burglary', icon: 'home-alert-outline' },
+  { id: 'robbery', icon: 'wallet-outline' },
+  { id: 'fraud', icon: 'credit-card-off-outline' },
+  { id: 'other', icon: 'alert-circle-outline' },
 ];
 
 const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
   const { t, g, mode } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { currentLocation, getCurrentLocation } = useLocationStore();
@@ -185,7 +210,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
       // so it was the worst of the four offenders: one person choosing a location could
       // issue dozens of identical uncached requests from the device.
       const name = await geoService.reverse(coordinate.latitude, coordinate.longitude);
-      setLocationName(name ?? 'Location address not available');
+      setLocationName(name ?? tr('addReport.noAddress'));
     } finally {
       setIsFetchingLocationName(false); // Stop loading
     }
@@ -250,7 +275,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
         // `display_name` is nullable — Nominatim does not always have a name for a
         // result. The old untyped `fetch` made this `any`, so a null would have gone
         // straight into a string state; typing the proxy's response surfaced it.
-        setLocationName(location.display_name ?? 'Location address not available');
+        setLocationName(location.display_name ?? tr('addReport.noAddress'));
         setRegion({
           latitude: coordinate.latitude,
           longitude: coordinate.longitude,
@@ -260,16 +285,16 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
         setSearchQuery(''); // Clear search bar after successful search
       } else {
         dialog.show({
-          title: 'No such place',
-          message: 'Nothing matched that search. Try a landmark or a road name.',
+          title: tr('addReport.noPlaceTitle'),
+          message: tr('addReport.noPlaceMessage'),
           tone: 'warn',
           icon: 'search-outline',
         });
       }
     } catch (error) {
       dialog.show({
-        title: 'Could not search',
-        message: 'The server did not answer. Check your connection and try again.',
+        title: tr('addReport.searchFailed'),
+        message: tr('addReport.searchFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -352,8 +377,8 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
       if (permissionResult.granted === false) {
         dialog.show({
-          title: 'Camera access needed',
-          message: 'Meridian needs the camera to attach a photo to this report.',
+          title: tr('addReport.cameraNeeded'),
+          message: tr('addReport.cameraNeededDetail'),
           tone: 'warn',
           icon: 'camera-outline',
         });
@@ -376,7 +401,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
       }
     } catch (error: any) {
       dialog.show({
-        title: 'Could not take the photo',
+        title: tr('addReport.photoFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'camera-outline',
@@ -391,8 +416,8 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
       if (permissionResult.granted === false) {
         dialog.show({
-          title: 'Photo access needed',
-          message: 'Meridian needs your photos to attach one to this report.',
+          title: tr('addReport.galleryNeeded'),
+          message: tr('addReport.galleryNeededDetail'),
           tone: 'warn',
           icon: 'images-outline',
         });
@@ -415,7 +440,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
       }
     } catch (error: any) {
       dialog.show({
-        title: 'Could not open your photos',
+        title: tr('addReport.galleryFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'images-outline',
@@ -435,10 +460,10 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
       if (!result.success) {
         setShowAIResults(false);
         dialog.show({
-          title: 'Could not analyse the photo',
+          title: tr('addReport.analysisFailed'),
           message:
-            (result.message || 'No analysis is available right now.')
-            + '\n\nYour photo is still attached — fill the form in yourself.',
+            (result.message || tr('addReport.analysisFailedDetail'))
+            + tr('addReport.photoStillAttachedForm'),
           tone: 'warn',
           icon: 'sparkles-outline',
         });
@@ -461,10 +486,10 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
     } catch (error: any) {
       setShowAIResults(false);
       dialog.show({
-        title: 'Could not analyse the photo',
+        title: tr('addReport.analysisFailed'),
         message:
-          (error.message || 'Something went wrong.')
-          + '\n\nYour photo is still attached.',
+          (error.message || tr('addReport.somethingWrong'))
+          + tr('addReport.photoStillAttached'),
         tone: 'warn',
         icon: 'sparkles-outline',
       });
@@ -486,13 +511,17 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
   const showImageOptions = () => {
     dialog.show({
-      title: 'Add a photo',
-      message: 'Meridian will read it and suggest a category. You can change anything it suggests.',
+      title: tr('addReport.addPhotoTitle'),
+      message: tr('addReport.addPhotoMessage'),
       icon: 'camera-outline',
       actions: [
-        { label: 'Take a photo', icon: 'camera-outline', onPress: handleTakePhoto },
-        { label: 'Choose from your photos', icon: 'images-outline', onPress: handlePickImage },
-        { label: 'Cancel', icon: 'close-outline' },
+        { label: tr('addReport.takePhoto'), icon: 'camera-outline', onPress: handleTakePhoto },
+        {
+          label: tr('addReport.choosePhoto'),
+          icon: 'images-outline',
+          onPress: handlePickImage,
+        },
+        { label: tr('common.cancel'), icon: 'close-outline' },
       ],
     });
   };
@@ -505,8 +534,8 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
     // Validation
     if (!selectedCategory) {
       dialog.show({
-        title: 'Pick a category',
-        message: 'Choose what kind of incident this was.',
+        title: tr('addReport.needCategoryTitle'),
+        message: tr('addReport.needCategoryMessage'),
         tone: 'warn',
         icon: 'create-outline',
       });
@@ -514,8 +543,8 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
     }
     if (!title.trim()) {
       dialog.show({
-        title: 'Add a title',
-        message: 'One line saying what happened.',
+        title: tr('addReport.needTitleTitle'),
+        message: tr('addReport.needTitleMessage'),
         tone: 'warn',
         icon: 'create-outline',
       });
@@ -523,8 +552,8 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
     }
     if (!description.trim()) {
       dialog.show({
-        title: 'Add a description',
-        message: 'What happened, in your own words.',
+        title: tr('addReport.needDescriptionTitle'),
+        message: tr('addReport.needDescriptionMessage'),
         tone: 'warn',
         icon: 'create-outline',
       });
@@ -532,8 +561,8 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
     }
     if (!selectedLocation) {
       dialog.show({
-        title: 'Pick a location',
-        message: 'Tap the map, search for a place, or use your current location.',
+        title: tr('addReport.needLocationTitle'),
+        message: tr('addReport.needLocationMessage'),
         tone: 'warn',
         icon: 'create-outline',
       });
@@ -607,31 +636,25 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
       // attention while they are still describing the incident helps nobody.
       const filedId = filed?.id;
       dialog.show({
-        title: 'Report submitted',
-        message: filedId
-          ? 'Do you want to file this with the police? Meridian can write the General '
-            + 'Diary application in formal Bangla — you read it, approve it and take it '
-            + 'to the thana.'
-          : 'Thank you. It is on the map for other people now.',
+        title: tr('addReport.submittedTitle'),
+        message: tr(filedId ? 'addReport.submittedGd' : 'addReport.submittedPlain'),
         tone: 'info',
         icon: 'checkmark-circle-outline',
         actions: filedId
           ? [
-              { label: 'Not now', onPress: () => navigation.goBack() },
+              { label: tr('addReport.notNow'), onPress: () => navigation.goBack() },
               {
-                label: 'Create General Diary',
+                label: tr('addReport.createGd'),
                 primary: true,
                 onPress: () => navigation.replace('GdDraft', { reportId: filedId }),
               },
             ]
-          : [{ label: 'Done', primary: true, onPress: () => navigation.goBack() }],
+          : [{ label: tr('common.done'), primary: true, onPress: () => navigation.goBack() }],
       });
     } catch (error: any) {
       dialog.show({
-        title: 'Could not submit the report',
-        message:
-          error.message
-          || 'The server did not answer. Nothing was lost — try again.',
+        title: tr('addReport.submitFailed'),
+        message: error.message || tr('addReport.submitFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -665,17 +688,15 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
             currentLocation.latitude,
             currentLocation.longitude,
           );
-          setLocationName(name ?? 'Location address not available');
+          setLocationName(name ?? tr('addReport.noAddress'));
         } finally {
           setIsFetchingLocationName(false); // Stop loading
         }
       }
     } catch (error) {
       dialog.show({
-        title: 'Cannot find you',
-        message:
-          'Your phone did not report a location. Check that location is on, '
-          + 'or tap the map instead.',
+        title: tr('addReport.cannotFindYou'),
+        message: tr('addReport.cannotFindYouDetail'),
         tone: 'warn',
         icon: 'location-outline',
       });
@@ -703,10 +724,12 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
         >
           <Ionicons name="arrow-back" size={24} color={t.onBrand} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Report Crime</Text>
+        <Text style={styles.headerTitle}>{tr('addReport.title')}</Text>
         <View style={styles.placeholder} />
       </Grad>
 
@@ -716,7 +739,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
       >
         {/* Crime Category Selection */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Crime Category *</Text>
+          <Text style={styles.sectionTitle}>{tr('addReport.category')}</Text>
           <View style={styles.categoryGrid}>
             {CRIME_CATEGORIES.map(category => (
               <TouchableOpacity
@@ -726,6 +749,14 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                   selectedCategory === category.id && styles.categoryCardActive,
                 ]}
                 onPress={() => setSelectedCategory(category.id)}
+                // B19. A radio, not a button: these are eleven cards of which
+                // exactly one can be chosen, and the only thing distinguishing
+                // the chosen one is a fill colour. Without the role and state a
+                // screen reader reads eleven identical buttons and never says
+                // which is selected.
+                accessibilityRole="radio"
+                accessibilityState={{ selected: selectedCategory === category.id }}
+                accessibilityLabel={crimeLabel(tr, category.id)}
               >
                 <MaterialCommunityIcons
                   name={category.icon as any}
@@ -733,7 +764,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                   color={
                     selectedCategory === category.id
                       ? t.surface
-                      : t.brand
+                      : t.brandInk
                   }
                 />
                 <Text
@@ -743,7 +774,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                       styles.categoryLabelActive,
                   ]}
                 >
-                  {category.label}
+                  {crimeLabel(tr, category.id)}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -758,9 +789,9 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 <MaterialCommunityIcons
                   name="robot"
                   size={24}
-                  color={t.brand}
+                  color={t.brandInk}
                 />
-                <Text style={styles.aiTitle}>AI Crime Detection</Text>
+                <Text style={styles.aiTitle}>{tr('addReport.aiTitle')}</Text>
                 <View style={styles.aiBadge}>
                   <Text style={styles.aiBadgeText}>BETA</Text>
                 </View>
@@ -775,13 +806,17 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 style={styles.cameraButton}
                 onPress={showImageOptions}
                 disabled={isAnalyzing}
+                accessibilityRole="button"
+                accessibilityLabel={tr('addReport.captureAria')}
+                accessibilityHint={tr('addReport.captureHint')}
+                accessibilityState={{ disabled: isAnalyzing, busy: isAnalyzing }}
               >
                 <MaterialCommunityIcons
                   name="camera-plus"
                   size={40}
-                  color={t.brand}
+                  color={t.brandInk}
                 />
-                <Text style={styles.cameraButtonText}>Capture Crime Scene</Text>
+                <Text style={styles.cameraButtonText}>{tr('addReport.capture')}</Text>
                 <Text style={styles.cameraButtonSubtext}>
                   Tap to take photo or choose from library
                 </Text>
@@ -796,18 +831,21 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                   style={styles.removeImageButton}
                   onPress={handleRemoveImage}
                   disabled={isAnalyzing}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('addReport.removePhotoAria')}
+                  accessibilityState={{ disabled: isAnalyzing }}
                 >
                   <Ionicons
                     name="close-circle"
                     size={32}
-                    color={t.danger}
+                    color={t.dangerInk}
                   />
                 </TouchableOpacity>
 
                 {isAnalyzing && (
                   <View style={styles.analyzingOverlay}>
-                    <ActivityIndicator size="large" color={t.brand} />
-                    <Text style={styles.analyzingText}>Analyzing image...</Text>
+                    <ActivityIndicator size="large" color={t.brandInk} />
+                    <Text style={styles.analyzingText}>{tr('addReport.analysing')}</Text>
                   </View>
                 )}
               </View>
@@ -826,9 +864,9 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 <MaterialCommunityIcons
                   name="image-search-outline"
                   size={22}
-                  color={t.brand}
+                  color={t.brandInk}
                 />
-                <Text style={styles.aiResultsTitle}>What the photo shows</Text>
+                <Text style={styles.aiResultsTitle}>{tr('addReport.whatPhotoShows')}</Text>
                 {/* Owner's call, 2026-10-10: no badge when the answer came from
                     the rehearsal cache. Note what that means — the card still
                     says "live" and "on this device" in the other two cases, so
@@ -839,7 +877,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 {analysisResult.engine !== 'replay' && (
                   <View style={styles.engineBadge}>
                     <Text style={styles.engineBadgeText}>
-                      {ENGINE_LABEL[analysisResult.engine || 'none']}
+                      {tr(ENGINE_LABEL[analysisResult.engine || 'none'] ?? 'engine.none')}
                     </Text>
                   </View>
                 )}
@@ -853,7 +891,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
               )}
 
               <View style={styles.aiResultRow}>
-                <Text style={styles.aiResultLabel}>People visible</Text>
+                <Text style={styles.aiResultLabel}>{tr('addReport.peopleVisible')}</Text>
                 <Text style={styles.aiResultValue}>
                   {analysisResult.people_count ?? 0}
                   {analysisResult.scene ? '  ·  ' + analysisResult.scene : ''}
@@ -864,7 +902,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                   the hits would make an abstention look like a failure to run. */}
               {!!analysisResult.cues && (
                 <View style={styles.cueList}>
-                  {CUE_ORDER.map(([key, label]) => {
+                  {CUE_ORDER.map(([key, labelKey]) => {
                     const answer = (analysisResult.cues as any)?.[key] || 'unclear';
                     return (
                       <View key={key} style={styles.cueRow}>
@@ -873,11 +911,11 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                           size={16}
                           color={cueColour(t)[answer]}
                         />
-                        <Text style={styles.cueLabel}>{label}</Text>
+                        <Text style={styles.cueLabel}>{tr(labelKey)}</Text>
                         <Text
                           style={[styles.cueAnswer, { color: cueColour(t)[answer] }]}
                         >
-                          {answer}
+                          {tr(CUE_ANSWER[answer] ?? 'cue.unclear')}
                         </Text>
                       </View>
                     );
@@ -889,34 +927,33 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
               {analysisResult.proposed_category ? (
                 <View style={styles.proposalBox}>
                   <Text style={styles.proposalLabel}>
-                    Suggested category ({analysisResult.confidence})
+                    {tr('addReport.suggestedCategory', {
+                      confidence: analysisResult.confidence ?? '',
+                    })}
                   </Text>
+                  {/* No `toUpperCase()`. Bangla has no capitals, so it would
+                      shout the English and leave the Bangla untouched. */}
                   <Text style={styles.proposalValue}>
-                    {analysisResult.proposed_category.toUpperCase()}
+                    {crimeLabel(tr, analysisResult.proposed_category)}
                   </Text>
                   <Text style={styles.proposalReason}>
-                    Because {analysisResult.reason}.
+                    {/* The model's own sentence, in whatever language it
+                        answered in. Only the frame around it is translated. */}
+                    {tr('addReport.suggestedBecause', {
+                      reason: analysisResult.reason ?? '',
+                    })}
                   </Text>
                   {analysisResult.agreement === 'agrees' && (
-                    <Text style={styles.agreeText}>
-                      Matches what you wrote
-                    </Text>
+                    <Text style={styles.agreeText}>{tr('addReport.agrees')}</Text>
                   )}
                   {analysisResult.agreement === 'disagrees' && (
-                    <Text style={styles.disagreeText}>
-                      Your description mentions something different — worth a
-                      second look
-                    </Text>
+                    <Text style={styles.disagreeText}>{tr('addReport.disagrees')}</Text>
                   )}
                 </View>
               ) : (
                 <View style={styles.proposalBox}>
-                  <Text style={styles.proposalLabel}>No category suggested</Text>
-                  <Text style={styles.proposalReason}>
-                    Nothing in this photo points to a specific category. A
-                    photograph cannot show intent or who started something, so
-                    please choose the category yourself.
-                  </Text>
+                  <Text style={styles.proposalLabel}>{tr('addReport.noSuggestion')}</Text>
+                  <Text style={styles.proposalReason}>{tr('addReport.noSuggestionWhy')}</Text>
                 </View>
               )}
 
@@ -924,12 +961,9 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 <Ionicons
                   name="information-circle"
                   size={16}
-                  color={t.info}
+                  color={t.infoInk}
                 />
-                <Text style={styles.aiInfoText}>
-                  You decide what gets filed. This is a suggestion from the
-                  photo — change it freely.
-                </Text>
+                <Text style={styles.aiInfoText}>{tr('addReport.youDecide')}</Text>
               </View>
             </View>
           </View>
@@ -937,10 +971,10 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
         {/* Title Input */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Title *</Text>
+          <Text style={styles.sectionTitle}>{tr('addReport.fieldTitle')}</Text>
           <TextInput
             style={styles.input}
-            placeholder="Brief title of the incident"
+            placeholder={tr('addReport.titlePlaceholder')}
             placeholderTextColor={t.textSoft}
             value={title}
             onChangeText={setTitle}
@@ -950,10 +984,10 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
         {/* Description Input */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Description *</Text>
+          <Text style={styles.sectionTitle}>{tr('addReport.description')}</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
-            placeholder="Provide detailed description of what happened..."
+            placeholder={tr('addReport.descriptionPlaceholder')}
             placeholderTextColor={t.textSoft}
             value={description}
             onChangeText={setDescription}
@@ -965,16 +999,24 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
         {/* Date and Time of Incident */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Date & Time of Incident *</Text>
+          <Text style={styles.sectionTitle}>{tr('addReport.when')}</Text>
           <View style={styles.dateTimeContainer}>
             <TouchableOpacity
               style={styles.dateTimeButton}
               onPress={() => setShowDatePicker(true)}
+              accessibilityRole="button"
+              // The current value is in the label. These two buttons sit side
+              // by side showing a date and a time, and without it a reader
+              // announces "button, 14/10/2026" with no statement of what the
+              // date is for or that tapping changes it.
+              accessibilityLabel={tr('addReport.dateAria', {
+                date: incidentDateTime.toLocaleDateString('en-GB'),
+              })}
             >
               <Ionicons
                 name="calendar-outline"
                 size={20}
-                color={t.brand}
+                color={t.brandInk}
               />
               <Text style={styles.dateTimeText}>
                 {incidentDateTime.toLocaleDateString('en-GB')}
@@ -984,8 +1026,15 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
             <TouchableOpacity
               style={styles.dateTimeButton}
               onPress={() => setShowTimePicker(true)}
+              accessibilityRole="button"
+              accessibilityLabel={tr('addReport.timeAria', {
+                time: incidentDateTime.toLocaleTimeString('en-US', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+              })}
             >
-              <Ionicons name="time-outline" size={20} color={t.brand} />
+              <Ionicons name="time-outline" size={20} color={t.brandInk} />
               <Text style={styles.dateTimeText}>
                 {incidentDateTime.toLocaleTimeString('en-US', {
                   hour: '2-digit',
@@ -1010,8 +1059,10 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
               <TouchableOpacity
                 style={styles.pickerCloseButton}
                 onPress={() => setShowDatePicker(false)}
+                accessibilityRole="button"
+                accessibilityLabel={tr('addReport.doneDateAria')}
               >
-                <Text style={styles.pickerCloseButtonText}>Done</Text>
+                <Text style={styles.pickerCloseButtonText}>{tr('common.done')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -1046,8 +1097,10 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
               <TouchableOpacity
                 style={styles.pickerCloseButton}
                 onPress={() => setShowTimePicker(false)}
+                accessibilityRole="button"
+                accessibilityLabel={tr('addReport.doneTimeAria')}
               >
-                <Text style={styles.pickerCloseButtonText}>Done</Text>
+                <Text style={styles.pickerCloseButtonText}>{tr('common.done')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -1071,19 +1124,29 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
         {/* Map Section */}
         <View style={styles.section}>
           <View style={styles.mapHeader}>
-            <Text style={styles.sectionTitle}>Select Location on Map *</Text>
+            <Text style={styles.sectionTitle}>{tr('addReport.where')}</Text>
             <TouchableOpacity
               style={styles.currentLocationButton}
               onPress={handleUseCurrentLocation}
               disabled={isFetchingLocation}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isFetchingLocation
+                  ? tr('addReport.findingAria')
+                  : tr('addReport.useCurrentAria')
+              }
+              accessibilityState={{
+                disabled: isFetchingLocation,
+                busy: isFetchingLocation,
+              }}
             >
               {isFetchingLocation ? (
-                <ActivityIndicator size="small" color={t.brand} />
+                <ActivityIndicator size="small" color={t.brandInk} />
               ) : (
-                <Ionicons name="locate" size={20} color={t.brand} />
+                <Ionicons name="locate" size={20} color={t.brandInk} />
               )}
               <Text style={styles.currentLocationText}>
-                {isFetchingLocation ? 'Locating...' : 'Use Current'}
+                {isFetchingLocation ? tr('addReport.locating') : tr('addReport.useCurrent')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1093,7 +1156,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
             <View style={styles.searchContainer}>
               <TextInput
                 style={styles.searchInput}
-                placeholder="Search for a place..."
+                placeholder={tr('addReport.searchPlaceholder')}
                 placeholderTextColor={t.textSoft}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -1102,12 +1165,14 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
               />
               {isFetchingSuggestions && (
                 <View style={styles.searchLoadingContainer}>
-                  <ActivityIndicator size="small" color={t.brand} />
+                  <ActivityIndicator size="small" color={t.brandInk} />
                 </View>
               )}
               <TouchableOpacity
                 style={styles.searchButton}
                 onPress={handleSearch}
+                accessibilityRole="button"
+                accessibilityLabel={tr('addReport.searchAria')}
               >
                 <Ionicons name="search" size={20} color={t.onBrand} />
               </TouchableOpacity>
@@ -1124,11 +1189,16 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                     key={suggestion.place_id || index}
                     style={styles.suggestionItem}
                     onPress={() => handleSuggestionSelect(suggestion)}
+                    accessibilityRole="button"
+                    // The place name is the label. `numberOfLines={2}` truncates
+                    // what is drawn but not what is announced, which is the
+                    // right way round -- a reader gets the whole address.
+                    accessibilityLabel={suggestion.display_name}
                   >
                     <Ionicons
                       name="location-outline"
                       size={18}
-                      color={t.brand}
+                      color={t.brandInk}
                     />
                     <Text style={styles.suggestionText} numberOfLines={2}>
                       {suggestion.display_name}
@@ -1153,7 +1223,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
               {selectedLocation && (
                 <Marker coordinate={selectedLocation}>
                   <View style={styles.customMarker}>
-                    <Ionicons name="location" size={40} color={t.danger} />
+                    <Ionicons name="location" size={40} color={t.dangerInk} />
                   </View>
                 </Marker>
               )}
@@ -1163,7 +1233,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 <Ionicons
                   name="information-circle"
                   size={16}
-                  color={t.brand}
+                  color={t.brandInk}
                 />
                 <Text style={styles.mapHintText}>
                   Tap anywhere on the map to select location
@@ -1179,14 +1249,14 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 name="location"
                 size={20}
                 color={
-                  isFetchingLocationName ? t.textSoft : t.brand
+                  isFetchingLocationName ? t.textSoft : t.brandInk
                 }
               />
               {isFetchingLocationName ? (
                 <>
                   <ActivityIndicator
                     size="small"
-                    color={t.brand}
+                    color={t.brandInk}
                     style={{ marginLeft: space.sm, marginRight: space.sm }}
                   />
                   <Text
@@ -1210,6 +1280,11 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
           ]}
           onPress={handleSubmit}
           disabled={isSubmitting}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isSubmitting ? tr('addReport.submittingAria') : tr('addReport.submitAria')
+          }
+          accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
         >
           {isSubmitting ? (
             <ActivityIndicator size="small" color={t.onBrand} />
@@ -1217,7 +1292,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
             <Ionicons name="checkmark-circle" size={24} color={t.onBrand} />
           )}
           <Text style={styles.submitButtonText}>
-            {isSubmitting ? 'Submitting...' : 'Submit Report'}
+            {isSubmitting ? tr('addReport.submitting') : tr('addReport.submit')}
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -1358,7 +1433,7 @@ StyleSheet.create({
     },
     currentLocationText: {
       ...type.caption,
-      color: t.brand,
+      color: t.brandInk,
       marginLeft: space.xs,
     },
     mapContainer: {
@@ -1597,7 +1672,7 @@ StyleSheet.create({
     },
     aiResultsTitle: {
       ...type.bodyStrong,
-      color: t.ok,
+      color: t.okInk,
       marginLeft: space.sm,
     },
     aiResultRow: {
@@ -1621,7 +1696,7 @@ StyleSheet.create({
     },
     aiInfoText: {
       ...type.caption,
-      color: t.info,
+      color: t.infoInk,
       marginLeft: space.xs,
       flex: 1,
     },
@@ -1649,7 +1724,7 @@ StyleSheet.create({
     },
     engineBadgeText: {
       ...type.caption,
-      color: t.brand,
+      color: t.brandInk,
     },
     // --- D07: the cue card ----------------------------------------------------
     visionDescription: {
@@ -1702,12 +1777,12 @@ StyleSheet.create({
     },
     agreeText: {
       ...type.small,
-      color: t.ok,
+      color: t.okInk,
       marginTop: space.sm,
     },
     disagreeText: {
       ...type.small,
-      color: t.warn,
+      color: t.warnInk,
       marginTop: space.sm,
     },
   });

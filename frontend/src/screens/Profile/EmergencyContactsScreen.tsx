@@ -43,6 +43,10 @@ import { Aurora, Sheet } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { useAuthStore } from '../../store';
 import { supabase } from '../../lib/supabase';
+import { describeAge, selectIsOffline, useNetworkStore } from '../../features/offline';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
+import { loadContacts, type ContactsSource } from '../../features/sos/emergencyContacts';
 import { EmergencyContact } from '../../types';
 import { ProfileStackParamList } from '../../types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,10 +62,23 @@ interface Props {
 
 const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const { user } = useAuthStore();
   const insets = useSafeAreaInsets();
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
+  /**
+   * Where this list came from. B18.
+   *
+   * The screen used to show an empty list and a "could not load" dialog when
+   * the fetch failed, which is two problems: the dialog is dismissable and the
+   * empty list behind it reads as *you have no emergency contacts* -- on the
+   * screen whose entire job is to tell you who will be told if something
+   * happens. And the list is now also what the SMS fallback texts when there is
+   * no network, so it has to survive having none.
+   */
+  const [source, setSource] = useState<ContactsSource>({ kind: 'live' });
+  const isOffline = useNetworkStore(selectIsOffline);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [contactName, setContactName] = useState('');
@@ -75,25 +92,35 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
   const dialog = useDialog();
 
+  /**
+   * Load the list. B18.
+   *
+   * Through `loadContacts`, which tries the network and falls back to the copy
+   * on this phone. The dialog is now raised only for the case where there is
+   * genuinely nothing to show -- a cached list is reported in a line on the
+   * screen instead, because an interruptible modal is the wrong shape for a
+   * fact that stays true the whole time the screen is open.
+   */
   const fetchEmergencyContacts = async () => {
+    if (!user?.id) {
+      setContacts([]);
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
-      const { data, error } = await supabase
-        .from('emergency_contacts')
-        .select('*')
-        .eq('user_id', user?.id)
-        .order('created_at', { ascending: false });
+      const result = await loadContacts(user.id);
+      setContacts(result.contacts);
+      setSource(result.source);
 
-      if (error) throw error;
-      setContacts(data || []);
-    } catch (error: any) {
-      dialog.show({
-        title: 'Could not load your contacts',
-        message: 'The server did not answer. Check your connection and try again.',
-        tone: 'danger',
-        icon: 'cloud-offline',
-      });
-      console.error('Error fetching emergency contacts:', error);
+      if (result.source.kind === 'unavailable') {
+        dialog.show({
+          title: tr('contacts.loadFailed'),
+          message: tr('contacts.loadFailedDetail'),
+          tone: 'danger',
+          icon: 'cloud-offline',
+        });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -109,8 +136,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
       const hasPermission = await requestContactsPermission();
       if (!hasPermission) {
         dialog.show({
-          title: 'Contacts access needed',
-          message: 'Meridian needs your contacts to pick one from the phone. You can also type one in.',
+          title: tr('contacts.permissionTitle'),
+          message: tr('contacts.permissionMessage'),
           tone: 'warn',
           icon: 'people-outline',
         });
@@ -126,7 +153,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
           const phoneNumber = contact.phoneNumbers?.[0]?.number;
 
           // Get contact name - try multiple properties
-          let name = 'Unknown';
+          let name = tr('contacts.unknownName');
           if (contact.name) {
             name = contact.name;
           } else if (contact.firstName || contact.lastName) {
@@ -139,8 +166,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
           if (!phoneNumber) {
             dialog.show({
-              title: 'That contact has no phone number',
-              message: 'Pick another, or type the number in yourself.',
+              title: tr('contacts.noPhoneTitle'),
+              message: tr('contacts.noPhoneMessage'),
               tone: 'warn',
               icon: 'call-outline',
             });
@@ -154,8 +181,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
           // Validate phone number
           if (cleanedPhone.length < 10) {
             dialog.show({
-              title: 'That number does not look right',
-              message: 'A Bangladeshi mobile number is 11 digits, starting 01.',
+              title: tr('contacts.badNumberTitle'),
+              message: tr('contacts.badNumberMessage'),
               tone: 'warn',
               icon: 'call-outline',
             });
@@ -165,8 +192,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
           // Validate email
           if (!email || !email.includes('@')) {
             dialog.show({
-              title: 'That contact has no email address',
-              message: 'Meridian emails your contacts, so it needs one. Pick another, or type it in.',
+              title: tr('contacts.noEmailTitle'),
+              message: tr('contacts.noEmailMessage'),
               tone: 'warn',
               icon: 'mail-outline',
             });
@@ -178,8 +205,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
       }
     } catch (error: any) {
       dialog.show({
-        title: 'Could not read that contact',
-        message: 'Something went wrong reading it from your phone. Try typing it in.',
+        title: tr('contacts.readFailedTitle'),
+        message: tr('contacts.readFailedMessage'),
         tone: 'danger',
         icon: 'people-outline',
       });
@@ -197,8 +224,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   const handleManualAdd = async () => {
     if (!contactName.trim()) {
       dialog.show({
-        title: 'Add a name',
-        message: 'Who is this person?',
+        title: tr('contacts.needNameTitle'),
+        message: tr('contacts.needNameMessage'),
         tone: 'warn',
         icon: 'person-outline',
       });
@@ -207,8 +234,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
     if (!contactPhone.trim()) {
       dialog.show({
-        title: 'Add a phone number',
-        message: 'So you can call them.',
+        title: tr('contacts.needPhoneTitle'),
+        message: tr('contacts.needPhoneMessage'),
         tone: 'warn',
         icon: 'call-outline',
       });
@@ -219,8 +246,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
     if (phoneDigits.length !== 11) {
       dialog.show({
-        title: 'That number does not look right',
-        message: 'A Bangladeshi mobile number is 11 digits, starting 01.',
+        title: tr('contacts.badNumberTitle'),
+        message: tr('contacts.badNumberMessage'),
         tone: 'warn',
         icon: 'call-outline',
       });
@@ -229,8 +256,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
     if (!contactEmail.trim()) {
       dialog.show({
-        title: 'Add an email address',
-        message: 'This is where Meridian sends their alert, so it is the one field that has to work.',
+        title: tr('contacts.needEmailTitle'),
+        message: tr('contacts.needEmailMessage'),
         tone: 'warn',
         icon: 'mail-outline',
       });
@@ -239,8 +266,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
     if (!contactEmail.includes('@')) {
       dialog.show({
-        title: 'That email does not look right',
-        message: 'Check it carefully — an alert sent to the wrong address goes nowhere.',
+        title: tr('contacts.badEmailTitle'),
+        message: tr('contacts.badEmailMessage'),
         tone: 'warn',
         icon: 'mail-outline',
       });
@@ -259,8 +286,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
       if (existingContact) {
         dialog.show({
-          title: 'They are already a contact',
-          message: 'This number is already on your list.',
+          title: tr('contacts.duplicateTitle'),
+          message: tr('contacts.duplicateMessage'),
           tone: 'warn',
           icon: 'people-outline',
         });
@@ -281,8 +308,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
       fetchEmergencyContacts();
     } catch (error: any) {
       dialog.show({
-        title: 'Could not add that contact',
-        message: 'The server did not answer. Your contacts are unchanged.',
+        title: tr('contacts.addFailedTitle'),
+        message: tr('contacts.addFailedMessage'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -294,17 +321,17 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
   const deleteEmergencyContact = (contact: EmergencyContact) => {
     dialog.show({
-      title: `Remove ${contact.name}?`,
+      title: tr('contacts.deleteTitle', { name: contact.name }),
       // Names the consequence, because this list is what an SOS actually
       // sends to. Somebody removing their last contact should know the
       // button stops reaching anybody.
-      message: 'They will no longer be told when you raise an SOS or go quiet on a journey.',
+      message: tr('contacts.deleteMessage'),
       tone: 'danger',
       icon: 'person-remove-outline',
       actions: [
-        { label: 'Keep them' },
+        { label: tr('contacts.deleteKeep') },
         {
-          label: 'Remove',
+          label: tr('contacts.deleteGo'),
           primary: true,
           onPress: async () => {
             try {
@@ -318,8 +345,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
               fetchEmergencyContacts();
             } catch (error: any) {
               dialog.show({
-                title: 'Could not remove them',
-                message: 'The server did not answer. They are still on your list.',
+                title: tr('contacts.deleteFailed'),
+                message: tr('contacts.deleteFailedDetail'),
                 tone: 'danger',
                 icon: 'cloud-offline',
               });
@@ -334,10 +361,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   const renderEmptyState = () => (
     <View style={styles.emptyState}>
       <Ionicons name="people-outline" size={80} color={t.textSoft} />
-      <Text style={styles.emptyStateTitle}>No Emergency Contacts</Text>
-      <Text style={styles.emptyStateText}>
-        Add contacts who can be notified in case of an emergency
-      </Text>
+      <Text style={styles.emptyStateTitle}>{tr('contacts.empty')}</Text>
+      <Text style={styles.emptyStateText}>{tr('contacts.emptyHint')}</Text>
     </View>
   );
 
@@ -346,7 +371,20 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.contactAvatar}>
         <Ionicons name="person" size={24} color={t.onBrand} />
       </View>
-      <View style={styles.contactInfo}>
+      {/*
+        B19. One node for the three lines, rather than three.
+
+        A screen reader walking this row otherwise stops on the name, then the
+        number, then the email as separate elements, and the phone number is
+        read digit group by digit group with no indication that it belongs to
+        the name two stops back. Grouping them makes the row announce as one
+        contact, which is what it is.
+      */}
+      <View
+        style={styles.contactInfo}
+        accessible
+        accessibilityLabel={`${item.name}. ${item.phone}. ${item.email}`}
+      >
         <Text style={styles.contactName}>{item.name}</Text>
         <Text style={styles.contactPhone}>{item.phone}</Text>
         <Text style={styles.contactEmail}>{item.email}</Text>
@@ -354,8 +392,13 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
       <TouchableOpacity
         style={styles.deleteButton}
         onPress={() => deleteEmergencyContact(item)}
+        accessibilityRole="button"
+        // The name is in the label. This renders once per row, so a bare
+        // "Delete" would give a reader a column of identical buttons and no way
+        // to tell which one removes which person.
+        accessibilityLabel={tr('contacts.removeAria', { name: item.name })}
       >
-        <Ionicons name="trash-outline" size={24} color={t.danger} />
+        <Ionicons name="trash-outline" size={24} color={t.dangerInk} />
       </TouchableOpacity>
     </View>
   );
@@ -363,7 +406,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={t.brand} />
+        <ActivityIndicator size="large" color={t.brandInk} />
       </View>
     );
   }
@@ -379,12 +422,45 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
         >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Emergency Contacts</Text>
+        <Text style={styles.headerTitle}>{tr('contacts.title')}</Text>
         <View style={styles.placeholder} />
       </View>
+
+      {/*
+        B18. Where this list came from, when it did not come from the server.
+        Nothing is drawn in the normal case: a line announcing that data is
+        current, on every load, is noise -- and it would be the fourth thing
+        competing for the top of this screen.
+      */}
+      {source.kind === 'cached' ? (
+        <View style={styles.sourceNote}>
+          <Ionicons name="cloud-offline-outline" size={14} color={t.warnInk} />
+          <Text style={styles.sourceNoteText}>
+            {tr(isOffline ? 'contacts.showingSavedOffline' : 'contacts.showingSaved', {
+              age: describeAge(source.savedAt),
+            })}
+          </Text>
+        </View>
+      ) : null}
+      {source.kind === 'unavailable' ? (
+        <View style={styles.sourceNote}>
+          <Ionicons name="alert-circle-outline" size={14} color={t.dangerInk} />
+          {/*
+            Two sentences, not one. Offline is a cause the person can act on;
+            "could not be read" with a live connection is the server's problem
+            and a different next move. The second string existed in the
+            catalogue from the first slice and nothing had ever shown it.
+          */}
+          <Text style={[styles.sourceNoteText, { color: t.dangerInk }]}>
+            {tr(isOffline ? 'contacts.offlineNoList' : 'contacts.unreadable')}
+          </Text>
+        </View>
+      ) : null}
 
       {/* Contact List */}
       <FlatList
@@ -408,21 +484,27 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
         <TouchableOpacity
           style={styles.addButton}
           onPress={pickContactFromDevice}
+          accessibilityRole="button"
+          accessibilityLabel={tr('contacts.addFromPhoneAria')}
+          accessibilityHint={tr('contacts.addFromPhoneHint')}
         >
           <Ionicons
             name="phone-portrait-outline"
             size={20}
             color={t.onBrand}
           />
-          <Text style={styles.addButtonText}>From Contacts</Text>
+          <Text style={styles.addButtonText}>{tr('contacts.addFromPhone')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={[styles.addButton, styles.manualButton]}
           onPress={openManualAddModal}
+          accessibilityRole="button"
+          accessibilityLabel={tr('contacts.addManuallyAria')}
+          accessibilityHint={tr('contacts.addManuallyHint')}
         >
           <Ionicons name="create-outline" size={20} color={t.onBrand} />
-          <Text style={styles.addButtonText}>Add Manually</Text>
+          <Text style={styles.addButtonText}>{tr('contacts.addManually')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -436,21 +518,36 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
         avoidKeyboard
         padding={0}
       >
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          {/*
+            Hidden from the reader rather than labelled. It exists to dismiss
+            the keyboard on a tap outside the fields, which is a convenience for
+            a pointer and meaningless to a screen reader -- and offering it as a
+            button would put an unnamed, full-width control in front of the form
+            it wraps.
+          */}
+          <TouchableWithoutFeedback
+            onPress={Keyboard.dismiss}
+            accessible={false}
+            importantForAccessibility="no"
+          >
               <View style={styles.modalContent}>
                 <View style={styles.modalHeader}>
-                  <Text style={styles.modalTitle}>Add Emergency Contact</Text>
-                  <TouchableOpacity onPress={() => setIsModalVisible(false)}>
+                  <Text style={styles.modalTitle}>{tr('contacts.modalTitle')}</Text>
+                  <TouchableOpacity
+                    onPress={() => setIsModalVisible(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('contacts.modalCloseAria')}
+                  >
                     <Ionicons name="close" size={24} color={t.text} />
                   </TouchableOpacity>
                 </View>
 
                 <ScrollView showsVerticalScrollIndicator={false}>
                   <View style={styles.inputContainer}>
-                    <Text style={styles.inputLabel}>Name</Text>
+                    <Text style={styles.inputLabel}>{tr('contacts.name')}</Text>
                     <TextInput
                       style={styles.input}
-                      placeholder="Enter contact name"
+                      placeholder={tr('contacts.namePlaceholder')}
                       placeholderTextColor={t.textSoft}
                       value={contactName}
                       onChangeText={setContactName}
@@ -458,7 +555,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
 
                   <View style={styles.inputContainer}>
-                    <Text style={styles.inputLabel}>Phone Number</Text>
+                    <Text style={styles.inputLabel}>{tr('contacts.phone')}</Text>
                     <TextInput
                       style={styles.input}
                       placeholder="01XXXXXXXXX"
@@ -468,16 +565,14 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
                       keyboardType="phone-pad"
                       maxLength={11}
                     />
-                    <Text style={styles.inputHint}>
-                      Enter 11-digit Bangladeshi phone number
-                    </Text>
+                    <Text style={styles.inputHint}>{tr('contacts.phoneHint')}</Text>
                   </View>
 
                   <View style={styles.inputContainer}>
-                    <Text style={styles.inputLabel}>Email</Text>
+                    <Text style={styles.inputLabel}>{tr('contacts.email')}</Text>
                     <TextInput
                       style={styles.input}
-                      placeholder="Enter email address"
+                      placeholder={tr('contacts.emailPlaceholder')}
                       placeholderTextColor={t.textSoft}
                       value={contactEmail}
                       onChangeText={setContactEmail}
@@ -493,11 +588,14 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
                     ]}
                     onPress={handleManualAdd}
                     disabled={isSaving}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('contacts.submit')}
+                    accessibilityState={{ disabled: isSaving, busy: isSaving }}
                   >
                     {isSaving ? (
                       <ActivityIndicator color={t.onBrand} />
                     ) : (
-                      <Text style={styles.saveButtonText}>Add Contact</Text>
+                      <Text style={styles.saveButtonText}>{tr('contacts.submit')}</Text>
                     )}
                   </TouchableOpacity>
                 </ScrollView>
@@ -544,6 +642,25 @@ StyleSheet.create({
       padding: space.xl,
     },
     listContentEmpty: {
+      flex: 1,
+    },
+    // B18. The line that says a list came off the disk rather than the server.
+    sourceNote: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginHorizontal: space.lg,
+      marginBottom: space.sm,
+      paddingVertical: space.sm,
+      paddingHorizontal: space.md,
+      borderRadius: radius.md,
+      // `warnSoft`, not `dangerSoft`: a dated list is a degraded state, not an
+      // emergency, and red is spent elsewhere in this palette.
+      backgroundColor: t.warnSoft,
+      gap: space.xs,
+    },
+    sourceNoteText: {
+      ...type.caption,
+      color: t.warnInk,
       flex: 1,
     },
     emptyState: {

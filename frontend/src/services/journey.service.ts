@@ -23,6 +23,19 @@
  */
 import apiService from './api.service';
 import { messageOf } from './casework.service';
+import { currentLanguage, translate, type StringKey } from '../i18n';
+
+/**
+ * The language, read per call.
+ *
+ * A service is not a component, so there is no hook here -- the same position
+ * `smsFallback` and `dictate` are in. Reading the language inside each call
+ * rather than once at module scope is what makes a switch take effect without
+ * a reload.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate(currentLanguage(), key, values);
+
 
 export type JourneyState = 'active' | 'arrived' | 'cancelled';
 
@@ -185,7 +198,7 @@ class JourneyService {
       const response = await apiService.post<any>('/journeys', journey);
       return response as unknown as Journey;
     } catch (error: any) {
-      throw new Error(messageOf(error, 'Could not record this journey.'));
+      throw new Error(messageOf(error, tr('err.journeyRecord')));
     }
   }
 
@@ -214,7 +227,7 @@ class JourneyService {
       const response = await apiService.post<any>(`/journeys/${journeyId}/arrive`);
       return response as unknown as Journey;
     } catch (error: any) {
-      throw new Error(messageOf(error, 'Could not close this journey.'));
+      throw new Error(messageOf(error, tr('err.journeyClose')));
     }
   }
 
@@ -228,7 +241,7 @@ class JourneyService {
       const response = await apiService.post<any>(`/journeys/${journeyId}/cancel`);
       return response as unknown as Journey;
     } catch (error: any) {
-      throw new Error(messageOf(error, 'Could not end this journey.'));
+      throw new Error(messageOf(error, tr('err.journeyEnd')));
     }
   }
 
@@ -285,7 +298,7 @@ class JourneyService {
       const response = await apiService.post<any>(`/journeys/${journeyId}/check-in`);
       return response as unknown as Journey;
     } catch (error: any) {
-      throw new Error(messageOf(error, 'Could not send your check-in.'));
+      throw new Error(messageOf(error, tr('err.checkInSend')));
     }
   }
 }

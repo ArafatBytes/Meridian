@@ -92,7 +92,7 @@ export const Field: React.FC<FieldProps> = ({ label, error, secure, ...input }) 
 
       {/* Always rendered, so the layout does not shift when a message appears. */}
       <View style={styles.errorSlot}>
-        {error ? <Text style={[type.caption, { color: t.danger }]}>{error}</Text> : null}
+        {error ? <Text style={[type.caption, { color: t.dangerInk }]}>{error}</Text> : null}
       </View>
     </View>
   );

@@ -35,6 +35,8 @@
  */
 
 import * as Notifications from 'expo-notifications';
+
+import { currentLanguage, translate, type StringKey } from '../../i18n';
 import { Platform } from 'react-native';
 
 /** Must equal `CHECK_IN_ACTION_CATEGORY` in `backend/app/journeys/checkin.py`. */
@@ -58,8 +60,14 @@ export const CHECK_IN_TYPE = 'journey_check_in';
  * Android renders the label the app registered, never one sent with the push, so
  * this string is the only place it exists. The backend's `_BUTTON` constant is a
  * copy kept for the invariant test to compare against — it is never transmitted.
+ *
+ * B20 moved the words into the catalogue, so this is now the key and
+ * `en['checkIn.okLabel']` is what the backend's copy has to match. The title and
+ * body above the button are composed by `backend/app/journeys/checkin.py` and
+ * arrive in English, so a Bangla reader gets an English question with a Bangla
+ * button -- the same boundary the zone alert has, recorded in `strings.ts`.
  */
-export const CHECK_IN_OK_LABEL = "I'm fine";
+export const CHECK_IN_OK_LABEL: StringKey = 'checkIn.okLabel';
 
 /**
  * Register the category. Idempotent; safe to call on every startup.
@@ -74,7 +82,7 @@ export async function registerCheckInCategory(): Promise<void> {
     await Notifications.setNotificationCategoryAsync(CHECK_IN_ACTION_CATEGORY, [
       {
         identifier: CHECK_IN_ACTION_OK,
-        buttonTitle: CHECK_IN_OK_LABEL,
+        buttonTitle: translate(currentLanguage(), CHECK_IN_OK_LABEL),
         options: {
           // See the module note. The whole feature is one tap without the app
           // appearing.

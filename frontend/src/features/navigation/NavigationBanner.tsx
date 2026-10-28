@@ -35,7 +35,11 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
 import { radius, space, type } from '../../theme/type';
-import { formatDistance, formatDuration, type StepHint, type TurnHint } from './progress';
+import { type StepHint, type TurnHint } from './progress';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+// `formatDistance`/`formatDuration` now come from the shared duration helpers;
+// `progress.ts` no longer formats for a reader.
+import { distance as formatDistance, duration as formatDuration, useT } from '../../i18n';
 import { currentRoadName, instructionFor } from './instructions';
 import type { NavigationPhase } from './useNavigation';
 
@@ -81,6 +85,7 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
   recalculating = false,
 }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
 
   if (phase === 'idle') return null;
@@ -108,9 +113,13 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
     >
       {phase === 'locating' && (
         <View style={styles.row}>
-          <ActivityIndicator size="small" color={t.brand} />
-          <Text style={styles.finding}>Finding you on the route…</Text>
-          <Pressable onPress={onStop} hitSlop={10} accessibilityLabel="Stop following">
+          <ActivityIndicator size="small" color={t.brandInk} />
+          <Text style={styles.finding}>{tr('navBanner.locating')}</Text>
+          <Pressable
+            onPress={onStop}
+            hitSlop={10}
+            accessibilityLabel={tr('navBanner.stopAria')}
+          >
             <Ionicons name="close" size={20} color={t.textSoft} />
           </Pressable>
         </View>
@@ -122,10 +131,10 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
             <Ionicons name="checkmark" size={22} color={t.onBrand} />
           </View>
           <View style={styles.grow}>
-            <Text style={styles.instruction}>You have arrived</Text>
-            <Text style={styles.meta}>Following stopped</Text>
+            <Text style={styles.instruction}>{tr('navBanner.arrived')}</Text>
+            <Text style={styles.meta}>{tr('navBanner.followingStopped')}</Text>
           </View>
-          <Pressable onPress={onStop} hitSlop={10} accessibilityLabel="Close">
+          <Pressable onPress={onStop} hitSlop={10} accessibilityLabel={tr('common.close')}>
             <Ionicons name="close" size={20} color={t.textSoft} />
           </Pressable>
         </View>
@@ -139,7 +148,7 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
             </View>
             <View style={styles.grow}>
               <Text style={styles.instruction}>
-                {rerouting ? 'Finding a new route' : 'You’re off this route'}
+                {tr(rerouting ? 'navBanner.rerouting' : 'navBanner.offRoute')}
               </Text>
               {/* Says which of the two is happening rather than implying one. The
                   automatic re-route only fires after a sustained period off-route,
@@ -147,11 +156,17 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
                   and claiming otherwise would be a lie. */}
               <Text style={styles.meta}>
                 {rerouting
-                  ? 'Routing from where you are now'
-                  : `${formatDistance(remainingM)} left on the route you chose`}
+                  ? tr('navBanner.reroutingFrom')
+                  : tr('navBanner.leftOnChosen', {
+                      distance: formatDistance(tr, remainingM),
+                    })}
               </Text>
             </View>
-            <Pressable onPress={onStop} hitSlop={10} accessibilityLabel="Stop following">
+            <Pressable
+              onPress={onStop}
+              hitSlop={10}
+              accessibilityLabel={tr('navBanner.stopAria')}
+            >
               <Ionicons name="close" size={20} color={t.textSoft} />
             </Pressable>
           </View>
@@ -160,17 +175,19 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
             disabled={recalculating || rerouting}
             style={[styles.action, { borderColor: t.warn }]}
             accessibilityRole="button"
-            accessibilityLabel="Find a new route from where I am"
+            accessibilityLabel={tr('navBanner.recalculateAria')}
           >
             {recalculating || rerouting ? (
-              <ActivityIndicator size="small" color={t.warn} />
+              <ActivityIndicator size="small" color={t.warnInk} />
             ) : (
-              <Ionicons name="refresh" size={16} color={t.warn} />
+              <Ionicons name="refresh" size={16} color={t.warnInk} />
             )}
-            <Text style={[styles.actionText, { color: t.warn }]}>
-              {recalculating || rerouting
-                ? 'Finding a new route…'
-                : 'Route from where I am'}
+            <Text style={[styles.actionText, { color: t.warnInk }]}>
+              {tr(
+                recalculating || rerouting
+                  ? 'navBanner.recalculating'
+                  : 'navBanner.recalculate',
+              )}
             </Text>
           </Pressable>
         </>
@@ -210,22 +227,31 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
               {/* OSRM's manoeuvre when the route has steps, the polyline's own
                   geometry when it does not. Both produce a true sentence; only the
                   first can name a road. See `instructions.ts`. */}
-              {instructionFor(step, turn)}
+              {instructionFor(tr, step, turn)}
             </Text>
             <Text style={styles.meta} numberOfLines={1}>
               {/* The road being travelled, when OSM has a name for it -- which on a
                   Dhaka lane it often does not, hence the conditional rather than a
                   placeholder. */}
-              {road ? `on ${road} · ` : ''}
-              {formatDistance(remainingM)} · {formatDuration(remainingSeconds)} left
+              {road ? tr('navBanner.onRoad', { road }) : ''}
+              {tr('navBanner.meta', {
+                distance: formatDistance(tr, remainingM),
+                duration: formatDuration(tr, remainingSeconds),
+              })}
               {/* Shown only when it is bad enough to explain a wandering marker.
                   A permanent accuracy readout is noise; one that appears when the
                   fix is poor answers "why is the arrow jumping". */}
-              {accuracyM !== null && accuracyM > 30 ? ` · ±${Math.round(accuracyM)} m` : ''}
+              {accuracyM !== null && accuracyM > 30
+                ? tr('navBanner.accuracy', { metres: Math.round(accuracyM) })
+                : ''}
             </Text>
           </View>
 
-          <Pressable onPress={onStop} hitSlop={10} accessibilityLabel="Stop following">
+          <Pressable
+            onPress={onStop}
+            hitSlop={10}
+            accessibilityLabel={tr('navBanner.stopAria')}
+          >
             <Ionicons name="close" size={20} color={t.textSoft} />
           </Pressable>
         </View>

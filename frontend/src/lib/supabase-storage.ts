@@ -12,6 +12,7 @@
  */
 
 import { supabase } from './supabase';
+import { currentLanguage, translate } from '../i18n';
 
 export const AVATARS_BUCKET = 'avatars';
 
@@ -56,7 +57,7 @@ export async function uploadAvatar(
   const bytes = await response.arrayBuffer();
 
   if (bytes.byteLength === 0) {
-    throw new Error('Selected image is empty or could not be read.');
+    throw new Error(translate(currentLanguage(), 'err.imageEmpty'));
   }
   if (bytes.byteLength > MAX_AVATAR_BYTES) {
     throw new Error(

@@ -25,6 +25,8 @@ import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT, type StringKey } from '../../i18n';
 import { glassSurface } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -34,54 +36,64 @@ interface Props {
   navigation: any;
 }
 
+/**
+ * The identity block, as the official form asks for it.
+ *
+ * `bangla` and `placeholder` stay literal and are **not** translated. They are
+ * the form's own wording — including its Bengali numerals in the two numeric
+ * placeholders — and a person filling this in is copying it onto a government
+ * document, so matching the paper beats matching the rest of the app. Only
+ * `label`, the line of explanation under each field, goes through the
+ * catalogue.
+ */
 const FIELDS: Array<{
   key: keyof GdProfile;
   bangla: string;
-  english: string;
+  label: StringKey;
   placeholder: string;
   multiline?: boolean;
 }> = [
   {
     key: 'full_name',
     bangla: 'নাম',
-    english: 'Your full name, as you will sign it',
+    label: 'gdProfile.fullName',
     placeholder: 'আবেদনে ও স্বাক্ষরে যে নাম থাকবে',
   },
   {
     key: 'phone',
     bangla: 'মোবাইল',
-    english: 'Mobile number',
+    label: 'gdProfile.phone',
     placeholder: '০১XXXXXXXXX',
   },
   {
     key: 'gd_nid',
     bangla: 'জাতীয় পরিচয় পত্র নং',
-    english: 'National ID number',
+    label: 'gdProfile.nid',
     placeholder: '১০, ১৩ বা ১৭ সংখ্যা',
   },
   {
     key: 'gd_father_name',
     bangla: 'পিতার নাম',
-    english: "Father's name",
+    label: 'gdProfile.fatherName',
     placeholder: 'ফরমে যেভাবে লিখবেন',
   },
   {
     key: 'gd_mother_name',
     bangla: 'মাতার নাম',
-    english: "Mother's name",
+    label: 'gdProfile.motherName',
     placeholder: 'ফরমে যেভাবে লিখবেন',
   },
   {
     key: 'gd_permanent_address',
     bangla: 'ঠিকানা (স্থায়ী)',
-    english: 'Permanent address',
+    label: 'gdProfile.permanentAddress',
     placeholder: 'গ্রাম/মহল্লা, ডাকঘর, উপজেলা, জেলা',
     multiline: true,
   },
   {
     key: 'gd_present_address',
     bangla: 'ঠিকানা (বর্তমান)',
-    english: 'Present address',
+    label: 'gdProfile.presentAddress',
     placeholder: 'বাসা/রোড, এলাকা, থানা, জেলা',
     multiline: true,
   },
@@ -89,6 +101,7 @@ const FIELDS: Array<{
 
 const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<Partial<GdProfile>>({});
@@ -103,7 +116,7 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
       .then(setProfile)
       .catch((error: Error) =>
         showDialog({
-          title: 'Could not load your details',
+          title: tr('gdProfile.loadFailed'),
           message: error.message,
           tone: 'danger',
           icon: 'cloud-offline',
@@ -119,7 +132,7 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
       navigation.goBack();
     } catch (error: any) {
       showDialog({
-        title: 'Could not save your details',
+        title: tr('gdProfile.saveFailed'),
         message: error.message,
         tone: 'danger',
         icon: 'cloud-offline',
@@ -132,7 +145,7 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
   if (loading) {
     return (
       <View style={styles.centre}>
-        <ActivityIndicator size="large" color={t.brand} />
+        <ActivityIndicator size="large" color={t.brandInk} />
       </View>
     );
   }
@@ -147,10 +160,15 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
           theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.back}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>GD details</Text>
+        <Text style={styles.headerTitle}>{tr('gdProfile.title')}</Text>
         <View style={styles.back} />
       </View>
 
@@ -158,15 +176,12 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.intro}>
-          The official General Diary form asks for these above your statement.
-          You type them once and every GD you generate uses them.
-        </Text>
+        <Text style={styles.intro}>{tr('gdProfile.intro')}</Text>
 
         {FIELDS.map(field => (
           <View key={field.key as string} style={styles.field}>
             <Text style={styles.labelBn}>{field.bangla}</Text>
-            <Text style={styles.labelEn}>{field.english}</Text>
+            <Text style={styles.labelEn}>{tr(field.label)}</Text>
             <TextInput
               style={[styles.input, field.multiline && styles.inputMultiline]}
               value={(profile[field.key] as string) ?? ''}
@@ -183,20 +198,20 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ))}
 
-        <Text style={styles.note}>
-          These stay on your account and are only used to fill the form. They are
-          never sent to the AI that writes your statement.
-        </Text>
+        <Text style={styles.note}>{tr('gdProfile.note')}</Text>
 
         <TouchableOpacity
           style={[styles.save, saving && styles.saveDisabled]}
           onPress={save}
           disabled={saving}
+          accessibilityRole="button"
+          accessibilityLabel={tr('gdProfile.saveAria')}
+          accessibilityState={{ disabled: saving, busy: saving }}
         >
           {saving ? (
             <ActivityIndicator color={t.onBrand} />
           ) : (
-            <Text style={styles.saveText}>Save</Text>
+            <Text style={styles.saveText}>{tr('common.save')}</Text>
           )}
         </TouchableOpacity>
       </ScrollView>

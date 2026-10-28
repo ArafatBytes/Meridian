@@ -18,6 +18,8 @@ import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { glassSurface, lift } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -42,6 +44,7 @@ interface Props {
 
 const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { user, setUser } = useAuthStore();
@@ -65,8 +68,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
       dialog.show({
-        title: 'Photo access needed',
-        message: 'Meridian needs your photos to set a profile picture.',
+        title: tr('edit.photoNeeded'),
+        message: tr('edit.photoNeededDetail'),
         tone: 'warn',
         icon: 'images-outline',
       });
@@ -96,7 +99,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       } = await supabase.auth.getUser();
 
       if (userError || !authUser) {
-        throw new Error('User not authenticated');
+        throw new Error(tr('err.notSignedIn'));
       }
 
       // Delegated to the shared helper instead of building the upload inline.
@@ -115,8 +118,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       setAvatar(publicUrl);
     } catch (error: any) {
       dialog.show({
-        title: 'Could not upload that picture',
-        message: error.message || 'The server did not answer. Try again.',
+        title: tr('edit.uploadFailed'),
+        message: error.message || tr('edit.uploadFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -129,8 +132,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     // Validate name
     if (!name.trim()) {
       dialog.show({
-        title: 'Add your name',
-        message: 'This is the name your contacts see on an alert.',
+        title: tr('edit.needName'),
+        message: tr('edit.needNameDetail'),
         tone: 'warn',
         icon: 'person-outline',
       });
@@ -143,8 +146,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
       if (phoneDigits.length !== 11) {
         dialog.show({
-          title: 'That number does not look right',
-          message: 'A Bangladeshi mobile number is 11 digits, starting 01.',
+          title: tr('edit.badNumber'),
+          message: tr('edit.badNumberLength'),
           tone: 'warn',
           icon: 'call-outline',
         });
@@ -153,8 +156,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
       if (!phoneDigits.startsWith('01')) {
         dialog.show({
-          title: 'That number does not look right',
-          message: 'A Bangladeshi mobile number starts with 01.',
+          title: tr('edit.badNumber'),
+          message: tr('edit.badNumberPrefix'),
           tone: 'warn',
           icon: 'call-outline',
         });
@@ -174,8 +177,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
         secondDigit !== '9'
       ) {
         dialog.show({
-          title: 'That number does not look right',
-          message: 'Check it against the format 01XXXXXXXXX.',
+          title: tr('edit.badNumber'),
+          message: tr('edit.badNumberFormat'),
           tone: 'warn',
           icon: 'call-outline',
         });
@@ -193,7 +196,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       } = await supabase.auth.getUser();
 
       if (userError || !authUser) {
-        throw new Error('User not authenticated');
+        throw new Error(tr('err.notSignedIn'));
       }
 
       // Check if profile exists and update/insert accordingly
@@ -243,15 +246,17 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       }
 
       dialog.show({
-        title: 'Profile saved',
+        title: tr('edit.saved'),
         tone: 'info',
         icon: 'checkmark-circle-outline',
-        actions: [{ label: 'Done', primary: true, onPress: () => navigation.goBack() }],
+        actions: [
+          { label: tr('common.done'), primary: true, onPress: () => navigation.goBack() },
+        ],
       });
     } catch (error: any) {
       dialog.show({
-        title: 'Could not save your profile',
-        message: error.message || 'The server did not answer. Nothing was changed.',
+        title: tr('edit.saveFailed'),
+        message: error.message || tr('edit.saveFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -263,8 +268,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   const handleChangePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
       dialog.show({
-        title: 'Fill in all three fields',
-        message: 'Current password, new password, and the new one again.',
+        title: tr('edit.needAllThree'),
+        message: tr('edit.needAllThreeDetail'),
         tone: 'warn',
         icon: 'key-outline',
       });
@@ -273,8 +278,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
     if (currentPassword.length < 6) {
       dialog.show({
-        title: 'Enter your current password',
-        message: 'This proves the account is yours.',
+        title: tr('edit.needCurrent'),
+        message: tr('edit.needCurrentDetail'),
         tone: 'warn',
         icon: 'key-outline',
       });
@@ -283,8 +288,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
     if (newPassword.length < 8) {
       dialog.show({
-        title: 'Too short',
-        message: 'A password needs at least 8 characters.',
+        title: tr('edit.tooShort'),
+        message: tr('edit.tooShortDetail'),
         tone: 'warn',
         icon: 'key-outline',
       });
@@ -293,8 +298,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
     if (newPassword !== confirmPassword) {
       dialog.show({
-        title: 'Those do not match',
-        message: 'Type the new password the same way twice.',
+        title: tr('edit.mismatch'),
+        message: tr('edit.mismatchDetail'),
         tone: 'warn',
         icon: 'key-outline',
       });
@@ -303,8 +308,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
     if (newPassword === currentPassword) {
       dialog.show({
-        title: 'That is your current password',
-        message: 'Choose a different one.',
+        title: tr('edit.sameAsCurrent'),
+        message: tr('edit.sameAsCurrentDetail'),
         tone: 'warn',
         icon: 'key-outline',
       });
@@ -320,7 +325,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       } = await supabase.auth.getUser();
 
       if (!user?.email) {
-        throw new Error('User email not found');
+        throw new Error(tr('err.noEmail'));
       }
 
       // Verify current password by attempting to sign in
@@ -331,8 +336,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
       if (signInError) {
         dialog.show({
-          title: 'That password is not right',
-          message: 'Check your current password and try again.',
+          title: tr('edit.wrongPassword'),
+          message: tr('edit.wrongPasswordDetail'),
           tone: 'warn',
           icon: 'key-outline',
         });
@@ -350,8 +355,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       }
 
       dialog.show({
-        title: 'Password changed',
-        message: 'Use the new one next time you sign in.',
+        title: tr('edit.passwordChanged'),
+        message: tr('edit.passwordChangedDetail'),
         icon: 'checkmark-circle-outline',
       });
       setCurrentPassword('');
@@ -360,8 +365,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       setShowPasswordSection(false);
     } catch (error: any) {
       dialog.show({
-        title: 'Could not change your password',
-        message: error.message || 'The server did not answer. Your password is unchanged.',
+        title: tr('edit.passwordFailed'),
+        message: error.message || tr('edit.passwordFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -385,10 +390,12 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
         <TouchableOpacity
           style={styles.headerButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
         >
           <Ionicons name="arrow-back" size={24} color={t.onBrand} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Edit Profile</Text>
+        <Text style={styles.headerTitle}>{tr('edit.title')}</Text>
         <View style={styles.headerButton} />
       </Grad>
 
@@ -405,6 +412,14 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
             style={styles.avatarContainer}
             onPress={pickImage}
             disabled={isUploadingImage}
+            accessibilityRole="button"
+            // An image with a small pencil badge over it, and nothing textual
+            // at all. The label has to carry both what it is and what tapping
+            // does, and whether there is a photo there now.
+            accessibilityLabel={
+              avatar ? tr('edit.changePhotoAria') : tr('edit.addPhotoAria')
+            }
+            accessibilityState={{ disabled: isUploadingImage, busy: isUploadingImage }}
           >
             {avatar ? (
               <Image source={{ uri: avatar }} style={styles.avatar} />
@@ -423,24 +438,24 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               </View>
             )}
           </TouchableOpacity>
-          <Text style={styles.avatarHint}>Tap to change profile picture</Text>
+          <Text style={styles.avatarHint}>{tr('edit.avatarHint')}</Text>
         </View>
 
         {/* Profile Information */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Profile Information</Text>
+          <Text style={styles.sectionTitle}>{tr('edit.profileSection')}</Text>
 
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>{tr('edit.email')}</Text>
             <View style={styles.inputDisabled}>
               <Ionicons name="mail-outline" size={20} color={t.textFaint} />
               <Text style={styles.disabledText}>{user?.email}</Text>
             </View>
-            <Text style={styles.hint}>Email cannot be changed</Text>
+            <Text style={styles.hint}>{tr('edit.emailLocked')}</Text>
           </View>
 
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>Name</Text>
+            <Text style={styles.label}>{tr('edit.name')}</Text>
             <View style={styles.input}>
               <Ionicons
                 name="person-outline"
@@ -451,14 +466,14 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.textInput}
                 value={name}
                 onChangeText={setName}
-                placeholder="Enter your name"
+                placeholder={tr('edit.namePlaceholder')}
                 placeholderTextColor={t.textFaint}
               />
             </View>
           </View>
 
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>Phone</Text>
+            <Text style={styles.label}>{tr('edit.phone')}</Text>
             <View style={styles.input}>
               <Ionicons
                 name="call-outline"
@@ -469,7 +484,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.textInput}
                 value={phone}
                 onChangeText={setPhone}
-                placeholder="Enter your phone number"
+                placeholder={tr('edit.phonePlaceholder')}
                 placeholderTextColor={t.textFaint}
                 keyboardType="phone-pad"
               />
@@ -482,8 +497,14 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
           <TouchableOpacity
             style={styles.sectionHeader}
             onPress={() => setShowPasswordSection(!showPasswordSection)}
+            // `expanded` is the part that matters: a chevron rotating is the
+            // only visual cue that this row opens a section, and a reader
+            // cannot see a chevron.
+            accessibilityRole="button"
+            accessibilityLabel={tr('edit.passwordSection')}
+            accessibilityState={{ expanded: showPasswordSection }}
           >
-            <Text style={styles.sectionTitle}>Change Password</Text>
+            <Text style={styles.sectionTitle}>{tr('edit.passwordSection')}</Text>
             <Ionicons
               name={showPasswordSection ? 'chevron-up' : 'chevron-down'}
               size={24}
@@ -494,7 +515,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
           {showPasswordSection && (
             <>
               <View style={styles.inputContainer}>
-                <Text style={styles.label}>Current Password</Text>
+                <Text style={styles.label}>{tr('edit.currentPassword')}</Text>
                 <View style={styles.input}>
                   <Ionicons
                     name="lock-closed-outline"
@@ -505,7 +526,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                     style={styles.textInput}
                     value={currentPassword}
                     onChangeText={setCurrentPassword}
-                    placeholder="Enter current password"
+                    placeholder={tr('edit.currentPasswordPlaceholder')}
                     placeholderTextColor={t.textFaint}
                     secureTextEntry
                   />
@@ -513,7 +534,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               </View>
 
               <View style={styles.inputContainer}>
-                <Text style={styles.label}>New Password</Text>
+                <Text style={styles.label}>{tr('edit.newPassword')}</Text>
                 <View style={styles.input}>
                   <Ionicons
                     name="lock-closed-outline"
@@ -524,7 +545,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                     style={styles.textInput}
                     value={newPassword}
                     onChangeText={setNewPassword}
-                    placeholder="Enter new password (min 6 characters)"
+                    placeholder={tr('edit.newPasswordPlaceholder')}
                     placeholderTextColor={t.textFaint}
                     secureTextEntry
                   />
@@ -532,7 +553,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               </View>
 
               <View style={styles.inputContainer}>
-                <Text style={styles.label}>Confirm New Password</Text>
+                <Text style={styles.label}>{tr('edit.confirmPassword')}</Text>
                 <View style={styles.input}>
                   <Ionicons
                     name="lock-closed-outline"
@@ -543,7 +564,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                     style={styles.textInput}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
-                    placeholder="Confirm new password"
+                    placeholder={tr('edit.confirmPasswordPlaceholder')}
                     placeholderTextColor={t.textFaint}
                     secureTextEntry
                   />
@@ -554,12 +575,15 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.changePasswordButton}
                 onPress={handleChangePassword}
                 disabled={isLoading}
+                accessibilityRole="button"
+                accessibilityLabel={tr('edit.passwordSection')}
+                accessibilityState={{ disabled: isLoading, busy: isLoading }}
               >
                 {isLoading ? (
                   <ActivityIndicator size="small" color={t.onBrand} />
                 ) : (
                   <Text style={styles.changePasswordButtonText}>
-                    Change Password
+                    {tr('edit.passwordSection')}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -572,6 +596,9 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
           style={styles.saveButton}
           onPress={handleSaveProfile}
           disabled={isLoading}
+          accessibilityRole="button"
+          accessibilityLabel={tr('edit.saveAria')}
+          accessibilityState={{ disabled: isLoading, busy: isLoading }}
         >
           {isLoading ? (
             <ActivityIndicator size="small" color={t.onBrand} />
@@ -582,7 +609,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                 size={24}
                 color={t.onBrand}
               />
-              <Text style={styles.saveButtonText}>Save Changes</Text>
+              <Text style={styles.saveButtonText}>{tr('edit.save')}</Text>
             </>
           )}
         </TouchableOpacity>

@@ -16,6 +16,7 @@ import { RootNavigator } from './src/navigation';
 // work while the app was open and nowhere else — the one state they are not for.
 import './src/features/geofence/task';
 import { GuardianProvider } from './src/features/guardian/GuardianProvider';
+import { OfflineBanner, startNetworkWatch } from './src/features/offline';
 import { refreshZonesIfEnabled } from './src/features/geofence/service';
 import { NotificationService, LocationService } from './src/services';
 import { registerCheckInCategory } from './src/features/journey/checkIn';
@@ -24,6 +25,8 @@ import {
   registerForAlerts,
   watchForegroundRegistration,
 } from './src/features/alerts/register';
+import { createAlertChannels } from './src/features/alerts/channels';
+import { useLocalisation } from './src/i18n';
 import { useAuthStore } from './src/store';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { useAppFonts } from './src/theme/fonts';
@@ -148,12 +151,45 @@ function App(): React.JSX.Element {
 
     initializeApp();
 
+    // B18. The one NetInfo subscription for the whole app, started here because
+    // this is the only place that runs exactly once -- a screen cannot own it,
+    // for the reason recorded at the bottom of `useSOS.ts`: the tab navigator
+    // keeps visited screens mounted, so a subscription in a screen becomes two
+    // subscriptions after a user has looked at two tabs.
+    //
+    // Deliberately outside `initializeApp`: that function is awaited step by
+    // step and any of its steps may throw, and knowing whether there is a
+    // connection must not be downstream of notification permission.
+    const stopNetworkWatch = startNetworkWatch();
+
     // Re-register on every foreground, at most once every 30 s. This is what
     // keeps the server's idea of where this phone is inside the six-hour window
     // the dispatcher will act on -- the app has no background location, so the
     // last foreground is the only position there is.
-    return watchForegroundRegistration();
+    const stopForegroundWatch = watchForegroundRegistration();
+
+    return () => {
+      stopNetworkWatch();
+      stopForegroundWatch();
+    };
   }, [initialize]);
+
+  // B20. The channel names Android shows in its own settings, in the language
+  // the user has chosen.
+  //
+  // `createAlertChannels` already ran inside `NotificationService.initialize()`
+  // above, and this is not a duplicate of it: the language store is persisted
+  // and hydrates asynchronously, so that first call can land before the stored
+  // choice is known and name the channels in the phone's language instead.
+  // `setNotificationChannelAsync` is an upsert, so running it again corrects
+  // them -- and the same effect then follows a switch made in Profile, which
+  // Android would otherwise only pick up at the next launch. It is also why
+  // only the name and description can be fixed this way: Android keeps the
+  // user's own importance once they have touched the channel.
+  const language = useLocalisation().language;
+  useEffect(() => {
+    void createAlertChannels();
+  }, [language]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -172,6 +208,13 @@ function App(): React.JSX.Element {
                 that has typography. */}
             <GuardianProvider>
               {fonts.ready ? <RootNavigator /> : <BootBackdrop />}
+              {/* B18. At the root, over the navigator, so one component answers
+                  "can this app reach anything" for every screen instead of
+                  twenty screens each deciding to stay quiet about it. After the
+                  navigator in the tree so it paints above it, and gated on
+                  `fonts.ready` by nothing -- an offline warning is worth more
+                  than its typography. */}
+              <OfflineBanner />
             </GuardianProvider>
           </QueryClientProvider>
         </ThemeProvider>

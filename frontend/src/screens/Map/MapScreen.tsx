@@ -40,6 +40,11 @@ import { CRIME_COLORS, crimeCategoryLabel, crimeColor } from '../../types/contra
 import type { RiskFlag } from '../../types/contracts/risk';
 import { routeService, RouteResponse, Location } from '../../services/route.service';
 import { riskService, type IngestionStatus } from '../../services/risk.service';
+import { describeAge, selectIsOffline, useNetworkStore } from '../../features/offline';
+import { readRiskLayer, saveRiskLayer } from '../../features/offline/riskLayerCache';
+import { riskBadge } from './riskBadgeLabel';
+// The palette is `t` here, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT, type Translator } from '../../i18n';
 import { geoService } from '../../services/geo.service';
 import RiskFlagSheet, { riskBand } from '../../components/RiskFlagSheet';
 import { RiskFlagMarker, isConfirmedFlag } from '../../components/RiskFlagMarker';
@@ -199,15 +204,19 @@ const asOfFromOffset = (offsetHours: number): Date | undefined =>
  * Module scope for the same `react-hooks/purity` reason as `asOfFromOffset`. D04's
  * point is that ingestion is visible as an event, not inferred from pins changing.
  */
-function newsLabel(status: IngestionStatus | null, fetching: boolean): string | null {
-  if (status?.mode === 'replay') return 'offline replay';
-  if (fetching || status?.lastRun?.status === 'running') return 'reading news…';
+function newsLabel(
+  status: IngestionStatus | null,
+  fetching: boolean,
+  tr: Translator,
+): string | null {
+  if (status?.mode === 'replay') return tr('map.newsReplay');
+  if (fetching || status?.lastRun?.status === 'running') return tr('map.newsReading');
   const finished = status?.lastRun?.finishedAt;
-  if (!finished) return status ? 'no news run yet' : null;
+  if (!finished) return status ? tr('map.newsNoRun') : null;
   const minutes = Math.round((Date.now() - new Date(finished).getTime()) / 60000);
-  if (minutes < 1) return 'news just now';
-  if (minutes < 60) return `news ${minutes} min ago`;
-  return `news ${Math.round(minutes / 60)} h ago`;
+  if (minutes < 1) return tr('map.newsJustNow');
+  if (minutes < 60) return tr('map.newsMinutes', { count: minutes });
+  return tr('map.newsHours', { count: Math.round(minutes / 60) });
 }
 
 /** How long "fetch news now" waits for the run to finish: 36 polls, 5 s apart. */
@@ -256,6 +265,7 @@ const isoDaysAgo = (days: number): string =>
 
 const MapScreen: React.FC<Props> = ({ navigation }) => {
   const { t, mode } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const { currentLocation, getCurrentLocation } = useLocationStore();
   const [region, setRegion] = useState(DEFAULT_MAP_REGION);
@@ -284,7 +294,29 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
     null,
   );
   const [riskFlags, setRiskFlags] = useState<RiskFlag[]>([]);
-  const [riskError, setRiskError] = useState<string | null>(null);
+  /**
+   * Where what is on the map came from. B18.
+   *
+   * This exists because the map could not previously distinguish **"nothing
+   * near you is flagged"** from **"I could not ask"**, and drew both as an
+   * empty map with a badge reading `0 risk flags`. On a safety product that is
+   * the worst failure available: every other bug in this app looks like a bug,
+   * and this one looks like good news.
+   *
+   * `live` is the normal state and says nothing extra on screen -- a badge that
+   * announces its own correctness on every successful load is noise. The other
+   * two are the ones that had no representation at all.
+   */
+  // B18. Read here so the badge can distinguish "offline" from "the server
+  // said no" -- the two produce the same exception and need different words.
+  const isOffline = useNetworkStore(selectIsOffline);
+  const [layerSource, setLayerSource] = useState<
+    | { kind: 'live' }
+    /** Drawn from a snapshot taken at `savedAt`, for this same area. */
+    | { kind: 'cached'; savedAt: number }
+    /** Nothing to draw, and we could not ask. Not the same as zero flags. */
+    | { kind: 'unavailable' }
+  >({ kind: 'live' });
   const [ingestion, setIngestion] = useState<IngestionStatus | null>(null);
   const [isFetchingNews, setIsFetchingNews] = useState(false);
   const [selectedFlag, setSelectedFlag] = useState<RiskFlag | null>(null);
@@ -410,16 +442,15 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
     const here = from ?? currentLocation ?? (await getCurrentLocation());
     if (!here) {
       showDialog({
-        title: 'Cannot find you',
-        message:
-          'Your phone did not report a location. Check that location is on, then try again.',
+        title: tr('mapUi.cannotFindYou'),
+        message: tr('mapUi.cannotFindYouDetail'),
         tone: 'warn',
         icon: 'location-outline',
       });
       return;
     }
     setSourceLocation(here);
-    setSourceQuery('My Location');
+    setSourceQuery(tr('mapUi.myLocation'));
     await calculateRouteTo(here, destination);
     // The hook resets progress when the path identity changes, so the next fix
     // re-locates on the new route. Nothing to restart here.
@@ -495,7 +526,11 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
   // Search State
   const [sourceLocation, setSourceLocation] = useState<Location | null>(null);
-  const [sourceQuery, setSourceQuery] = useState('My Location');
+  // The initial value is read once at mount, so a language switch while the
+  // planner is closed leaves the old wording in the field. Switching languages
+  // mid-plan is rare and the field is editable; re-seeding it from an effect
+  // would overwrite whatever the user had typed.
+  const [sourceQuery, setSourceQuery] = useState(tr('mapUi.myLocation'));
   const [destQuery, setDestQuery] = useState('');
 
   /**
@@ -605,9 +640,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
       await getCurrentLocation();
     } catch {
       showDialog({
-        title: 'Cannot find you',
-        message:
-          'Your phone did not report a location. Check that location is on, then try again.',
+        title: tr('mapUi.cannotFindYou'),
+        message: tr('mapUi.cannotFindYouDetail'),
         tone: 'warn',
         icon: 'location-outline',
       });
@@ -727,8 +761,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
     const [best] = await geoService.search(typed);
     if (!best) {
       showDialog({
-        title: 'No such starting point',
-        message: `Could not find "${typed}". Pick a start from the list of suggestions, or clear the field to set off from where you are.`,
+        title: tr('mapUi.noSuchStart'),
+        message: tr('mapUi.noSuchStartDetail', { typed }),
         tone: 'warn',
         icon: 'navigate-outline',
       });
@@ -759,8 +793,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
     const fromLoc = start || (sourceUnbound ? null : currentLocation);
     if (!fromLoc) {
       showDialog({
-        title: 'No starting point',
-        message: 'Pick where you are setting off from, or wait for your location to arrive.',
+        title: tr('mapUi.noStartingPoint'),
+        message: tr('mapUi.noStartingPointDetail'),
         tone: 'warn',
         icon: 'navigate-outline',
       });
@@ -783,18 +817,16 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
         setEditingPlan(false);
       } else {
         showDialog({
-          title: 'No route found',
-          message:
-            'Nothing connects those two points by road. Try a destination nearer a main road.',
+          title: tr('mapUi.noRoute'),
+          message: tr('mapUi.noRouteDetail'),
           tone: 'warn',
           icon: 'map-outline',
         });
       }
     } catch {
       showDialog({
-        title: 'Could not plan the route',
-        message:
-          'The server did not answer. Check your connection and try again.',
+        title: tr('mapUi.routeFailed'),
+        message: tr('mapUi.routeFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -879,17 +911,29 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
    * state for most of Dhaka, so it must not read as an error: publishing one needs at
    * least two independent people to have filed within 200 m of each other.
    */
-  const fetchClusters = async (offsetHours = asOfOffsetHours) => {
+  const fetchClusters = async (
+    offsetHours = asOfOffsetHours,
+  ): Promise<CommunityCluster[] | null> => {
     const asOf = asOfFromOffset(offsetHours);
     const id = riskRequestId.current;
     try {
       const result = await riskService.getClustersInRegion(region, asOf);
-      if (id !== riskRequestId.current) return;
+      if (id !== riskRequestId.current) return null;
       setClusters(result.clusters);
+      return result.clusters;
     } catch (error: any) {
-      if (id !== riskRequestId.current) return;
+      if (id !== riskRequestId.current) return null;
       console.warn('Community clusters unavailable:', error?.message ?? error);
+      // Still cleared, because a stale cluster layer beside fresh flags would be
+      // worse than an empty one -- but the badge no longer reads this emptiness
+      // as an answer. B18: `layerSource` carries why it is empty, and
+      // `fetchRiskFlags` is what sets it.
       setClusters([]);
+      // `null`, not `[]`. The distinction is the whole point: a caller cannot
+      // tell "no clusters here" from "the request failed" if both are `[]`, and
+      // caching a failure as an empty layer is how the snapshot would come to
+      // hold the same lie the screen used to tell.
+      return null;
     }
   };
 
@@ -906,17 +950,22 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
    * answer for most of Dhaka — most corridors have had no published crime report
    * within the last few days.
    */
-  const fetchNewsCrime = async (offsetHours = asOfOffsetHours) => {
+  const fetchNewsCrime = async (
+    offsetHours = asOfOffsetHours,
+  ): Promise<NewsCrimeIncident[] | null> => {
     const asOf = asOfFromOffset(offsetHours);
     const id = riskRequestId.current;
     try {
       const result = await riskService.getNewsCrimeInRegion(region, asOf);
-      if (id !== riskRequestId.current) return;
+      if (id !== riskRequestId.current) return null;
       setNewsCrime(result.incidents);
+      return result.incidents;
     } catch (error: any) {
-      if (id !== riskRequestId.current) return;
+      if (id !== riskRequestId.current) return null;
       console.warn('News crime unavailable:', error?.message ?? error);
       setNewsCrime([]);
+      // `null` rather than `[]`, for the reason given in `fetchClusters`.
+      return null;
     }
   };
 
@@ -931,22 +980,56 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
    * every failed poll is unusable, and the honest signal — "the risk layer is not
    * loading" — belongs on the screen where it can be read during a demo.
    */
-  const fetchRiskFlags = async (offsetHours = asOfOffsetHours) => {
+  const fetchRiskFlags = async (
+    offsetHours = asOfOffsetHours,
+  ): Promise<{ flags: RiskFlag[]; asOf: string } | null> => {
     const asOf = asOfFromOffset(offsetHours);
     const id = (riskRequestId.current += 1);
     try {
       const result = await riskService.getFlagsInRegion(region, asOf);
       // A later request has been made since this one left. Its answer is the
       // one the user is waiting for; dropping this reply is the whole point.
-      if (id !== riskRequestId.current) return;
+      if (id !== riskRequestId.current) return null;
       setRiskFlags(result.flags);
       setRiskAsOf(result.asOf);
-      setRiskError(null);
+      setLayerSource({ kind: 'live' });
+      // The whole result, not just the flags. `asOf` is the instant the server
+      // evaluated severity at, and a snapshot without it is a set of numbers
+      // with no moment attached -- which is precisely what makes a cached
+      // severity readable rather than misleading.
+      return { flags: result.flags, asOf: result.asOf };
     } catch (error: any) {
-      if (id !== riskRequestId.current) return;
-      // Not fatal: the crime layer and routing still work without it.
+      if (id !== riskRequestId.current) return null;
+      // Not fatal: routing still works without it.
       console.warn('Risk flags unavailable:', error?.message ?? error);
-      setRiskError('Risk layer unavailable');
+
+      // B18. Before falling back to an error state, see whether there is a
+      // recent snapshot **for this same area**. `readRiskLayer` refuses one
+      // taken more than 2 km away or at a very different zoom, because
+      // replaying Dhanmondi's flags on Uttara's streets would invent danger in
+      // one place and imply safety in another. See `riskLayerCache.ts`.
+      const cached = await readRiskLayer<RiskFlag, CommunityCluster, NewsCrimeIncident>(region);
+      if (id !== riskRequestId.current) return null;
+
+      if (cached) {
+        setRiskFlags(cached.value.flags);
+        setClusters(cached.value.clusters);
+        setNewsCrime(cached.value.newsCrime);
+        setRiskAsOf(cached.value.asOf);
+        setLayerSource({ kind: 'cached', savedAt: cached.savedAt });
+        return null;
+      }
+
+      // Nothing usable. The flags are cleared rather than left as they were --
+      // holding a previous area's pins on screen is the exact failure the cache
+      // is region-checked to avoid, and it would be worse coming from memory
+      // than from disk because there would be no timestamp on it.
+      setRiskFlags([]);
+      setClusters([]);
+      setNewsCrime([]);
+      setRiskAsOf(null);
+      setLayerSource({ kind: 'unavailable' });
+      return null;
     }
   };
 
@@ -960,15 +1043,96 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
+  /**
+   * What the status badge says and how alarmed its dot is. B18.
+   *
+   * Built by a pure function in `riskBadgeLabel.ts` rather than inline, because
+   * this is the sentence that used to read `0 risk flags` when the app had not
+   * managed to ask anything -- and a safety claim assembled inside a
+   * 3,500-line component's JSX is a safety claim nothing can test.
+   */
+  const badgeTone = riskBadge({
+    source: layerSource,
+    offline: isOffline,
+    flagCount: riskFlags.length,
+    clusterCount: clusters.length,
+    news: newsLabel(ingestion, isFetchingNews, tr),
+    asOfOffsetHours,
+    // Reads the clock during render, which the `react-hooks/purity` rule
+    // objects to and which this file already does two screens down for
+    // `asOfSummary`. Left as it is, deliberately: the impurity is an age string
+    // that re-reads on each render, which is the behaviour wanted -- "12 min
+    // ago" should become "13 min ago" when something else repaints. Hoisting it
+    // into state would mean either a ticking timer on the map or an age that
+    // freezes at whatever it was when the layer loaded.
+    describeAge: savedAt => describeAge(savedAt),
+    tr,
+  });
+  const badge = {
+    text: badgeTone.text,
+    dotColour: {
+      ok: t.ok,
+      info: t.info,
+      warn: t.warn,
+      danger: t.danger,
+    }[badgeTone.tone],
+  };
+
   /** D04's refresh: the flags for this instant, and when the news was last read. */
   const refreshRiskLayer = () => {
-    fetchRiskFlags();
-    // After `fetchRiskFlags`, which is what bumps `riskRequestId` -- the cluster
-    // fetch reads that counter rather than incrementing it, so the two share one
-    // notion of "still current".
-    fetchClusters();
-    fetchNewsCrime();
+    // Invoked in this order and only then awaited. `fetchRiskFlags` bumps
+    // `riskRequestId` synchronously before its first await, and the other two
+    // read that counter rather than incrementing it -- so calling flags first is
+    // what gives all three one shared notion of "still current". Starting them
+    // with `Promise.all` over an array literal would preserve that order too,
+    // but writing it out makes the dependency visible to whoever edits next.
+    const flagsPromise = fetchRiskFlags();
+    const clustersPromise = fetchClusters();
+    const newsPromise = fetchNewsCrime();
     refreshNewsStatus();
+
+    // B18. Keep the layer, so that losing signal in the next ten minutes leaves
+    // the map with something it can date rather than an empty screen it would
+    // present as an answer.
+    void (async () => {
+      const [live, clusters, newsCrime] = await Promise.all([
+        flagsPromise,
+        clustersPromise,
+        newsPromise,
+      ]);
+
+      // Only a complete, live, present-tense layer is worth storing:
+      //
+      // * `live === null` means the request failed or was superseded. Caching
+      //   that would write the empty-means-safe lie onto disk, where it would
+      //   outlive the session that produced it.
+      // * A partial layer -- flags but no clusters -- would be replayed later
+      //   with one timestamp covering data of two different ages.
+      // * `asOfOffsetHours > 0` is the dev-only time control showing a
+      //   *projected* future. Storing a projection and serving it back as the
+      //   last known state would be fabricating a measurement.
+      if (!live || !clusters || !newsCrime || asOfOffsetHours > 0) return;
+
+      await saveRiskLayer({
+        region: {
+          latitude: region.latitude,
+          longitude: region.longitude,
+          latitudeDelta: region.latitudeDelta,
+          longitudeDelta: region.longitudeDelta,
+        },
+        flags: live.flags,
+        clusters,
+        newsCrime,
+        asOf: live.asOf,
+      });
+    })().catch(error => {
+      // Every function awaited above catches its own failures, so this should
+      // be unreachable. It is here because the alternative to being wrong about
+      // that is an unhandled rejection from a fire-and-forget IIFE -- which on
+      // Android surfaces as a red box over whatever screen is showing, for a
+      // failure whose entire consequence is that a cache was not written.
+      console.warn('Risk layer snapshot not saved:', error?.message ?? error);
+    });
   };
 
   /**
@@ -1116,7 +1280,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
       setDestination(null);
       setCalculatedRoutes([]);
       setDestQuery('');
-      setSourceQuery('My Location');
+      setSourceQuery(tr('mapUi.myLocation'));
       setSourceLocation(null);
       setEditingPlan(false);
       // Back to the route's own ETA. A two-minute leash chosen for one trip must
@@ -1177,16 +1341,15 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
     const here = currentLocation ?? (await getCurrentLocation());
     if (!here) {
       showDialog({
-        title: 'Cannot find you',
-        message:
-          'Your phone did not report a location. Check that location is on, then try again.',
+        title: tr('mapUi.cannotFindYou'),
+        message: tr('mapUi.cannotFindYouDetail'),
         tone: 'warn',
         icon: 'location-outline',
       });
       return;
     }
     setSourceLocation(here);
-    setSourceQuery('My Location');
+    setSourceQuery(tr('mapUi.myLocation'));
     // The override is passed explicitly: `setRouteProfile` above has not reached
     // state yet, and routing a walk as a drive would quietly treble the ETA.
     await calculateRouteTo(here, dest, profile);
@@ -1225,7 +1388,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
   /** A tap on open ground. The coordinate is all there is to say about it. */
   const handleMapPress = (e: any) =>
-    selectDestination(e.nativeEvent.coordinate, 'Selected Location');
+    selectDestination(e.nativeEvent.coordinate, tr('mapUi.selectedLocation'));
 
   /**
    * A tap on one of Google's own labelled places -- a restaurant, a mosque, a
@@ -1245,7 +1408,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
   const handlePoiPress = (e: any) =>
     selectDestination(
       e.nativeEvent.coordinate,
-      e.nativeEvent.name || 'Selected Location',
+      e.nativeEvent.name || tr('mapUi.selectedLocation'),
     );
 
   useEffect(() => {
@@ -1303,7 +1466,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
   useEffect(() => {
     if (!follow.error) return;
     showDialog({
-      title: 'Cannot follow this route',
+      title: tr('mapUi.cannotFollow'),
       message: follow.error,
       tone: 'warn',
       icon: 'navigate-outline',
@@ -1584,7 +1747,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
         {sourceLocation && (
           <Marker
             coordinate={sourceLocation}
-            title="Start Location"
+            title={tr('mapUi.startMarker')}
             pinColor="#4CAF50"
             anchor={{ x: 0.5, y: 1 }}
           />
@@ -1594,7 +1757,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
         {destination && (
           <Marker
             coordinate={destination}
-            title="Destination"
+            title={tr('mapUi.destinationMarker')}
             pinColor="#F44336"
             anchor={{ x: 0.5, y: 1 }}
           />
@@ -1782,8 +1945,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             title={resolvedPlace.resolvedName}
             description={
               resolvedPlace.method === 'gazetteer'
-                ? 'From our Dhaka gazetteer'
-                : 'Inferred by AI'
+                ? tr('place.gazetteer')
+                : tr('place.llm')
             }
             pinColor={resolvedPlace.method === 'gazetteer' ? '#2E7D32' : '#1565C0'}
           />
@@ -1890,7 +2053,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
               style={styles.resumeRow}
               onPress={() => navigation.navigate('Journey')}
               accessibilityRole="button"
-              accessibilityLabel="Open this journey"
+              accessibilityLabel={tr('mapUi.openJourneyAria')}
             >
               <Ionicons
                 name={
@@ -1901,11 +2064,11 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                       : 'navigate'
                 }
                 size={18}
-                color={awaitingAnswer ? t.warn : t.brand}
+                color={awaitingAnswer ? t.warnInk : t.brandInk}
               />
               <View style={styles.resumeText}>
                 <Text style={styles.resumeTitle} numberOfLines={1}>
-                  {awaitingAnswer ? 'Are you there yet?' : 'Journey in progress'}
+                  {tr(awaitingAnswer ? 'mapUi.areYouThere' : 'mapUi.journeyRunning')}
                 </Text>
                 {/* The route's own estimate and the time it was taken, not a
                     countdown. A "7 min left" here would be a number nothing is
@@ -1914,9 +2077,14 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                     true while nobody is looking, rather than a duration, which
                     does not. */}
                 <Text style={styles.resumeDetail} numberOfLines={1}>
-                  {`${Math.round(journey.journey.duration_minutes)} min to ${journey.journey.destination_label}`}
+                  {tr('mapUi.journeyDetail', {
+                    minutes: Math.round(journey.journey.duration_minutes),
+                    destination: journey.journey.destination_label,
+                  })}
                   {startedAtLabel(journey.journey.deadline_at)
-                    ? ` · check in by ${startedAtLabel(journey.journey.deadline_at)}`
+                    ? tr('mapUi.journeyCheckBy', {
+                        time: startedAtLabel(journey.journey.deadline_at) ?? '',
+                      })
                     : ''}
                 </Text>
                 {/* One line, and only when there is somebody to name. JG3.
@@ -1950,20 +2118,17 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                       // is the common race, not a rare one. See `useJourney`.
                       if (!(await journey.checkIn())) {
                         setJourneyNotice({
-                          title: 'Check-in not sent',
-                          message:
-                            'Meridian could not reach the server, so this ' +
-                            'check-in was not recorded. The journey is still ' +
-                            'running — try again in a moment.',
+                          title: tr('mapUi.checkInNotSent'),
+                          message: tr('mapUi.checkInNotSentDetail'),
                         });
                       }
                     })();
                   }}
                   style={styles.resumeGo}
                   accessibilityRole="button"
-                  accessibilityLabel="I'm fine"
+                  accessibilityLabel={tr('mapUi.imFineAria')}
                 >
-                  <Text style={styles.resumeGoText}>I&apos;m fine</Text>
+                  <Text style={styles.resumeGoText}>{tr('journey.imFine')}</Text>
                 </TouchableOpacity>
               ) : (
                 <>
@@ -1971,17 +2136,17 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                     onPress={() => void journey.cancel()}
                     style={styles.resumeEnd}
                     accessibilityRole="button"
-                    accessibilityLabel="End this journey"
+                    accessibilityLabel={tr('mapUi.endJourneyAria')}
                   >
-                    <Text style={styles.resumeEndText}>End</Text>
+                    <Text style={styles.resumeEndText}>{tr('mapUi.endJourney')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => void resumeJourney()}
                     style={styles.resumeGo}
                     accessibilityRole="button"
-                    accessibilityLabel="Resume this journey"
+                    accessibilityLabel={tr('mapUi.resumeJourneyAria')}
                   >
-                    <Text style={styles.resumeGoText}>Resume</Text>
+                    <Text style={styles.resumeGoText}>{tr('mapUi.resumeJourney')}</Text>
                   </TouchableOpacity>
                 </>
               )}
@@ -2049,7 +2214,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.planSummary}
                 onPress={() => setEditingPlan(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Edit start and destination"
+                accessibilityLabel={tr('mapUi.editPlanAria')}
               >
                 <View style={[styles.inputDot, styles.sourceDot]} />
                 <Text style={styles.planSummaryText} numberOfLines={1}>
@@ -2064,12 +2229,12 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   size={14}
                   color={t.textSoft}
                 />
-                <Ionicons name="pencil" size={13} color={t.brand} />
+                <Ionicons name="pencil" size={13} color={t.brandInk} />
                 <TouchableOpacity
                   onPress={toggleRouteMode}
                   hitSlop={12}
                   accessibilityRole="button"
-                  accessibilityLabel="Close route planning"
+                  accessibilityLabel={tr('mapUi.closePlanAria')}
                 >
                   <Ionicons name="close" size={18} color={t.textSoft} />
                 </TouchableOpacity>
@@ -2095,17 +2260,17 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   setTypedQuery(true);
                 }}
                 onFocus={() => setActiveSearch('source')}
-                placeholder="Start location"
+                placeholder={tr('mapUi.startPlaceholder')}
                 placeholderTextColor={t.textSoft}
                 selectTextOnFocus
               />
-              {activeSearch === 'source' && isSearching && <ActivityIndicator size="small" color={t.brand} />}
+              {activeSearch === 'source' && isSearching && <ActivityIndicator size="small" color={t.brandInk} />}
               <TouchableOpacity
                 onPress={toggleRouteMode}
                 hitSlop={12}
                 style={styles.routeClose}
                 accessibilityRole="button"
-                accessibilityLabel="Close route planning"
+                accessibilityLabel={tr('mapUi.closePlanAria')}
               >
                 <Ionicons name="close" size={20} color={t.textSoft} />
               </TouchableOpacity>
@@ -2113,8 +2278,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
             {sourceUnbound && (
               <View style={styles.unboundRow}>
-                <Ionicons name="information-circle-outline" size={13} color={t.warn} />
-                <Text style={styles.unboundText}>Pick a start from the list</Text>
+                <Ionicons name="information-circle-outline" size={13} color={t.warnInk} />
+                <Text style={styles.unboundText}>{tr('mapUi.pickFromList')}</Text>
                 <TouchableOpacity
                   onPress={() => {
                     // Back to the GPS, explicitly. `NOT_A_PLACE` is the field's
@@ -2128,9 +2293,9 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   }}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel="Start from my location instead"
+                  accessibilityLabel={tr('mapUi.useMyLocationAria')}
                 >
-                  <Text style={styles.unboundAction}>Use my location</Text>
+                  <Text style={styles.unboundAction}>{tr('mapUi.useMyLocation')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -2147,7 +2312,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
               />
               <TextInput
                 style={styles.input}
-                placeholder="Where to?"
+                placeholder={tr('mapUi.destinationPlaceholder')}
                 value={destQuery}
                 onChangeText={(text) => {
                   setDestQuery(text);
@@ -2158,12 +2323,12 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                 placeholderTextColor={t.textSoft}
                 autoFocus={true}
               />
-              {activeSearch === 'destination' && isSearching && <ActivityIndicator size="small" color={t.brand} />}
+              {activeSearch === 'destination' && isSearching && <ActivityIndicator size="small" color={t.brandInk} />}
             </View>
 
             {destUnbound && (
               <View style={styles.unboundRow}>
-                <Ionicons name="information-circle-outline" size={13} color={t.warn} />
+                <Ionicons name="information-circle-outline" size={13} color={t.warnInk} />
                 <Text style={styles.unboundText}>
                   Pick a destination from the list, or tap the map
                 </Text>
@@ -2196,7 +2361,9 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
-                    accessibilityLabel={mode === 'driving' ? 'Driving directions' : 'Walking directions'}
+                    accessibilityLabel={
+                      mode === 'driving' ? tr('mapUi.drivingAria') : tr('mapUi.walkingAria')
+                    }
                   >
                     <Ionicons
                       name={mode === 'driving' ? 'car-outline' : 'walk-outline'}
@@ -2206,7 +2373,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                       color={active ? t.onBrand : t.textSoft}
                     />
                     <Text style={[styles.profileChipText, active && styles.profileChipTextActive]}>
-                      {mode === 'driving' ? 'Driving' : 'Walking'}
+                      {tr(mode === 'driving' ? 'mapUi.driving' : 'mapUi.walking')}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -2230,7 +2397,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             {calculatedRoutes.length > 0 && (
               <View style={styles.deadlineBlock}>
                 <Text style={styles.deadlineLead}>
-                  {'Check in by '}
+                  {tr('mapUi.checkInBy')}
                   <Text style={styles.deadlineTime}>
                     {deadlineLabel({
                       // Deliberately impure, and the one place in this screen
@@ -2258,7 +2425,9 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                         onPress={() => setDeadlineChoice(index)}
                         accessibilityRole="button"
                         accessibilityState={{ selected: chosen }}
-                        accessibilityLabel={`Check in after ${choice.label}`}
+                        accessibilityLabel={tr('mapUi.deadlineChipAria', {
+                          label: tr(choice.label),
+                        })}
                       >
                         <Text
                           style={[
@@ -2296,11 +2465,12 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             {calculatedRoutes.length > 0 && (
               <View style={styles.guardianBlock}>
                 <Text style={styles.deadlineLead}>
-                  {'If you go quiet, tell '}
+                  {tr('mapUi.ifYouGoQuiet')}
                   <Text style={styles.deadlineTime}>
                     {guardianId
-                      ? guardians.options.find(o => o.id === guardianId)?.name ?? 'nobody'
-                      : 'nobody'}
+                      ? guardians.options.find(o => o.id === guardianId)?.name ??
+                        tr('mapUi.nobodyLower')
+                      : tr('mapUi.nobodyLower')}
                   </Text>
                 </Text>
                 <View style={styles.guardianRow}>
@@ -2312,7 +2482,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                     onPress={() => setGuardianId(null)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: guardianId === null }}
-                    accessibilityLabel="Tell nobody about this journey"
+                    accessibilityLabel={tr('mapUi.tellNobodyAria')}
                   >
                     <Text
                       style={[
@@ -2320,7 +2490,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                         guardianId === null && styles.deadlineChipTextActive,
                       ]}
                     >
-                      Nobody
+                      {tr('mapUi.nobody')}
                     </Text>
                   </TouchableOpacity>
 
@@ -2343,8 +2513,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                         }}
                         accessibilityLabel={
                           option.usable
-                            ? `Tell ${option.name} about this journey`
-                            : `${option.name} has no email address and cannot be told`
+                            ? tr('mapUi.tellGuardianAria', { name: option.name })
+                            : tr('mapUi.guardianUnusableAria', { name: option.name })
                         }
                       >
                         <Text
@@ -2354,7 +2524,9 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                           ]}
                           numberOfLines={1}
                         >
-                          {option.usable ? option.name : `${option.name} · no email`}
+                          {option.usable
+                            ? option.name
+                            : tr('mapUi.guardianNoEmail', { name: option.name })}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -2367,14 +2539,11 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                     "share my journey" could mean live tracking, and this is not
                     that. */}
                 {guardianId !== null && (
-                  <Text style={styles.guardianNote}>
-                    They get an email when you set off, when you arrive, and if you
-                    stop answering check-ins.
-                  </Text>
+                  <Text style={styles.guardianNote}>{tr('mapUi.guardianNote')}</Text>
                 )}
                 {guardianId === null && !guardians.loading && guardians.options.length === 0 && (
                   <Text style={styles.guardianNote}>
-                    Add an emergency contact with an email address to use this.
+                    {tr('mapUi.guardianNoneAvailable')}
                   </Text>
                 )}
               </View>
@@ -2402,6 +2571,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                     key={index}
                     style={styles.suggestionItem}
                     onPress={() => handleSuggestionSelect(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.display_name}
                   >
                     <Ionicons name="location-outline" size={20} color={t.textSoft} />
                     <Text style={styles.suggestionText}>{item.display_name}</Text>
@@ -2436,6 +2607,10 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
               navigation.navigate('AddReport');
             }, 100);
           }}
+          accessibilityRole="button"
+          // A bare warning triangle. Nothing in the glyph says what it reports
+          // or that it leaves the map.
+          accessibilityLabel={tr('mapUi.reportAria')}
         >
           <Ionicons name="warning" size={24} color={t.onBrand} />
         </TouchableOpacity>
@@ -2458,7 +2633,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
           ]}
           onPress={toggleRouteMode}
           accessibilityRole="button"
-          accessibilityLabel="Plan a route"
+          accessibilityLabel={tr('mapUi.planRouteAria')}
         >
           <Ionicons name="navigate" size={24} color={t.onBrand} />
         </TouchableOpacity>
@@ -2520,7 +2695,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   // Falls back rather than sending an empty string, which the
                   // server rejects: a map tap on open ground leaves `destQuery`
                   // as 'Selected Location', but a cleared field leaves it blank.
-                  destination_label: destQuery.trim() || 'Selected Location',
+                  destination_label: destQuery.trim() || tr('mapUi.selectedLocation'),
                   route_id: route.route_id ?? null,
                   route_profile: routeProfile,
                   distance_km: route.distance_km,
@@ -2544,7 +2719,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                 // the screen would sit silent through it. See `JourneyWrite`.
                 if (written.error)
                   setJourneyNotice({
-                    title: 'Journey not recorded',
+                    title: tr('mapUi.journeyNotRecorded'),
                     message:
                       `${written.error}\n\nDirections will still work, but this ` +
                       'journey will not be here if the app restarts.',
@@ -2599,10 +2774,10 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             onPress={() => setFollowCamera(true)}
             style={styles.recentreChip}
             accessibilityRole="button"
-            accessibilityLabel="Re-centre on me"
+            accessibilityLabel={tr('mapUi.recentreAria')}
           >
-            <Ionicons name="locate" size={14} color={t.brand} />
-            <Text style={styles.recentreText}>Re-centre</Text>
+            <Ionicons name="locate" size={14} color={t.brandInk} />
+            <Text style={styles.recentreText}>{tr('mapUi.recentre')}</Text>
           </Pressable>
         </View>
       )}
@@ -2624,18 +2799,15 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             },
           ]}
         >
-          <View
-            style={[
-              styles.riskDot,
-              {
-                backgroundColor: riskError
-                  ? t.danger
-                  : asOfOffsetHours > 0
-                    ? t.info
-                    : t.ok,
-              },
-            ]}
-          />
+          {/*
+            B18. Four tones, not two. A single `riskError` string used to drive
+            this, which meant a map showing an hour-old snapshot and a map
+            showing a live layer had the same green dot -- and a map showing
+            *nothing* had the same red dot as one whose news feed had hiccupped.
+            That string is gone: `layerSource` carries the three real states, so
+            there is nothing left for a free-text error to say.
+          */}
+          <View style={[styles.riskDot, { backgroundColor: badge.dotColour }]} />
           {/* The badge text is the way into the news page, rather than a third
               icon in a row of two. It already reads "… · news 4 min ago", so it is
               the thing on screen that most looks like it should open the news, and
@@ -2644,20 +2816,18 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             onPress={() => navigation.navigate('News')}
             hitSlop={8}
             style={styles.riskBadgeLabel}
-            accessibilityLabel="See the articles behind these flags"
+            accessibilityRole="button"
+            // B18. The label was "See the articles behind these flags" in every
+            // state, including the state where there are no flags because
+            // nothing could be loaded -- so a screen-reader user was offered
+            // articles behind an empty map and told nothing about why it was
+            // empty. The badge's own sentence goes first now; it is the thing a
+            // sighted user reads here, and there is no reason the two should
+            // differ.
+            accessibilityLabel={tr('mapUi.badgeAria', { badge: badge.text })}
           >
             <Text style={styles.riskBadgeText} numberOfLines={1}>
-              {riskError ??
-                [
-                  `${riskFlags.length} risk flags`,
-                  // Counted separately, never added to the flag count. They are
-                  // different claims, and "14 things on the map" would be the number
-                  // that hides exactly the distinction this layer exists to make.
-                  clusters.length > 0 ? `${clusters.length} report areas` : '',
-                  newsLabel(ingestion, isFetchingNews),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+              {badge.text}
             </Text>
           </TouchableOpacity>
           {/* Your own report history on and off. In the badge rather than as a third
@@ -2671,20 +2841,20 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityRole="switch"
             accessibilityState={{ checked: showMyReports }}
             accessibilityLabel={
-              showMyReports ? 'Hide my past reports' : 'Show my past reports'
+              showMyReports ? tr('mapUi.hideReportsAria') : tr('mapUi.showReportsAria')
             }
           >
             <Ionicons
               name={showMyReports ? 'bookmark' : 'bookmark-outline'}
               size={16}
-              color={showMyReports ? t.brand : t.textSoft}
+              color={showMyReports ? t.brandInk : t.textSoft}
             />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={refreshRiskLayer}
             style={styles.riskBadgeButton}
             hitSlop={8}
-            accessibilityLabel="Refresh risk flags"
+            accessibilityLabel={tr('mapUi.refreshFlagsAria')}
           >
             <Ionicons name="refresh" size={16} color={t.textSoft} />
           </TouchableOpacity>
@@ -2694,12 +2864,12 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
               disabled={isFetchingNews}
               style={styles.riskBadgeButton}
               hitSlop={8}
-              accessibilityLabel="Fetch today's news now"
+              accessibilityLabel={tr('mapUi.fetchNewsAria')}
             >
               {isFetchingNews ? (
-                <ActivityIndicator size="small" color={t.brand} />
+                <ActivityIndicator size="small" color={t.brandInk} />
               ) : (
-                <Ionicons name="newspaper-outline" size={16} color={t.brand} />
+                <Ionicons name="newspaper-outline" size={16} color={t.brandInk} />
               )}
             </TouchableOpacity>
           )}
@@ -2722,7 +2892,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             style={styles.mapControl}
             onPress={faceNorth}
             accessibilityRole="button"
-            accessibilityLabel="Face the map north"
+            accessibilityLabel={tr('mapUi.faceNorthAria')}
           >
             <Ionicons name="compass-outline" size={22} color={t.textSoft} />
           </TouchableOpacity>
@@ -2730,9 +2900,9 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             style={[styles.mapControl, styles.mapControlLast]}
             onPress={recentreOnMe}
             accessibilityRole="button"
-            accessibilityLabel="Centre the map on my location"
+            accessibilityLabel={tr('mapUi.centreOnMeAria')}
           >
-            <Ionicons name="locate" size={22} color={t.brand} />
+            <Ionicons name="locate" size={22} color={t.brandInk} />
           </TouchableOpacity>
         </View>
       )}
@@ -2754,7 +2924,9 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
           style={[styles.asOfBar, { bottom: overlayFloor + space.sm }]}
           onLayout={event => setAsOfHeight(event.nativeEvent.layout.height)}
         >
-          <Text style={styles.asOfLabel}>{asOfSummary(asOfOffsetHours, riskFlags, Date.now())}</Text>
+          <Text style={styles.asOfLabel}>
+            {asOfSummary(tr, asOfOffsetHours, riskFlags, Date.now())}
+          </Text>
           <View style={styles.asOfButtons}>
             {AS_OF_PRESETS.map(({ hours, label }) => (
               <TouchableOpacity
@@ -2764,6 +2936,10 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   asOfOffsetHours === hours && styles.asOfButtonActive,
                 ]}
                 onPress={() => setAsOfOffset(hours)}
+                // A radio: six presets, one active, distinguished only by fill.
+                accessibilityRole="radio"
+                accessibilityState={{ selected: asOfOffsetHours === hours }}
+                accessibilityLabel={tr('mapUi.asOfAria', { label: tr(label) })}
               >
                 <Text
                   // One line, shrinking if it has to. Six presets share the
@@ -2797,8 +2973,8 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
       {/* Loading Indicator */}
       {isRouting && (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={t.brand} />
-          <Text style={styles.loadingText}>Calculating safest route...</Text>
+          <ActivityIndicator size="large" color={t.brandInk} />
+          <Text style={styles.loadingText}>{tr('mapUi.calculating')}</Text>
         </View>
       )}
 
@@ -2831,7 +3007,11 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   {crimeCategoryLabel(selectedNewsCrime.category)}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setSelectedNewsCrime(null)}>
+              <TouchableOpacity
+                onPress={() => setSelectedNewsCrime(null)}
+                accessibilityRole="button"
+                accessibilityLabel={tr('mapUi.closeReportAria')}
+              >
                 <Ionicons name="close" size={28} color={t.text} />
               </TouchableOpacity>
             </View>
@@ -2842,7 +3022,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
             <Text style={styles.newsCrimeMeta}>
               {selectedNewsCrime.sourceCount === 1
-                ? 'Reported by one publisher'
+                ? tr('mapUi.onePublisher')
                 : `Reported independently by ${selectedNewsCrime.sourceCount} publishers`}
             </Text>
 
@@ -2852,9 +3032,11 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.newsCrimeSource}
                 onPress={() => Linking.openURL(source.url).catch(() => {})}
                 accessibilityRole="link"
-                accessibilityLabel={`Open the article from ${source.sourceId}`}
+                accessibilityLabel={tr('mapUi.openArticleAria', {
+                  outlet: source.sourceId,
+                })}
               >
-                <Ionicons name="open-outline" size={16} color={t.brand} />
+                <Ionicons name="open-outline" size={16} color={t.brandInk} />
                 <Text style={styles.newsCrimeSourceText} numberOfLines={2}>
                   {source.title?.trim() || source.url}
                 </Text>
@@ -2893,7 +3075,11 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                       {crimeCategoryLabel(selectedCrime.category)}
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={closeModal}>
+                  <TouchableOpacity
+                    onPress={closeModal}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr('common.close')}
+                  >
                     <Ionicons name="close" size={28} color={t.text} />
                   </TouchableOpacity>
                 </View>
@@ -2934,7 +3120,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
                   <View style={styles.divider} />
 
-                  <Text style={styles.sectionLabel}>Description</Text>
+                  <Text style={styles.sectionLabel}>{tr('mapUi.descriptionLabel')}</Text>
                   <Text style={styles.description}>
                     {selectedCrime.description}
                   </Text>
@@ -3001,7 +3187,7 @@ StyleSheet.create({
       borderColor: t.glassBorder,
       boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 12, color: t.shadow }],
     },
-    recentreText: { ...type.caption, color: t.brand },
+    recentreText: { ...type.caption, color: t.brandInk },
     // JG1's resume card. Two rows inside the same `Glass` shell the search box
     // uses, so the card reads as the same family of surface rather than a new one.
     resumeRow: {
@@ -3018,7 +3204,7 @@ StyleSheet.create({
     // "Telling Ammu". JG3. In the brand colour rather than caption-grey: it is
     // the one line on this card that says something is leaving the phone, and a
     // person scanning it should not have to read the third line to notice.
-    resumeGuardian: { ...type.caption, color: t.brand },
+    resumeGuardian: { ...type.caption, color: t.brandInk },
     resumeActions: {
       flexDirection: 'row',
       justifyContent: 'flex-end',
@@ -3120,7 +3306,7 @@ StyleSheet.create({
     loadingText: {
       ...type.bodyStrong,
       marginTop: space.lg,
-      color: t.brand,
+      color: t.brandInk,
     },
     // The dev-only "as of" control. Sits above the SOS button rather than beside it:
     // during a demo the presenter's thumb is on this, and a mis-tap that fired an SOS
@@ -3226,7 +3412,7 @@ StyleSheet.create({
     },
     newsCrimeSourceText: {
       ...type.body,
-      color: t.brand,
+      color: t.brandInk,
       flex: 1,
     },
     newsCrimeCaveat: {
@@ -3337,12 +3523,12 @@ StyleSheet.create({
     },
     unboundText: {
       ...type.caption,
-      color: t.warn,
+      color: t.warnInk,
       flex: 1,
     },
     unboundAction: {
       ...type.caption,
-      color: t.brand,
+      color: t.brandInk,
       fontFamily: fontFamily.bodyMedium,
     },
     profileRow: {

@@ -47,6 +47,8 @@ import { Aurora } from '../../components/motion';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { glassSurface } from '../../theme/surfaces';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { useJourney } from '../../features/journey/useJourney';
@@ -62,6 +64,7 @@ import {
 
 const JourneyScreen: React.FC = () => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -91,16 +94,21 @@ const JourneyScreen: React.FC = () => {
       <Aurora intensity="ambient" />
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>This journey</Text>
+        <Text style={styles.headerTitle}>{tr('journey.title')}</Text>
         <View style={{ width: 24 }} />
       </View>
 
       {journey.loading && (
         <View style={styles.centre}>
-          <ActivityIndicator color={t.brand} />
+          <ActivityIndicator color={t.brandInk} />
         </View>
       )}
 
@@ -148,10 +156,10 @@ const JourneyScreen: React.FC = () => {
                     style={styles.answer}
                     onPress={answer}
                     accessibilityRole="button"
-                    accessibilityLabel="I'm fine"
+                    accessibilityLabel={tr('journey.imFine')}
                   >
                     <Ionicons name="checkmark-circle" size={18} color={t.onBrand} />
-                    <Text style={styles.answerText}>I&apos;m fine</Text>
+                    <Text style={styles.answerText}>{tr('journey.imFine')}</Text>
                   </TouchableOpacity>
                 )}
 
@@ -166,7 +174,7 @@ const JourneyScreen: React.FC = () => {
                   </Text>
                 )}
 
-                <Text style={styles.sectionTitle}>What has happened</Text>
+                <Text style={styles.sectionTitle}>{tr('journey.whatHappened')}</Text>
                 <View style={styles.card}>
                   {journeyTimeline(open).map((item, index) => (
                     <View key={`${item.at}-${index}`} style={styles.entry}>
@@ -216,7 +224,7 @@ const makeStyles = (t: Palette) =>
     headline: { ...type.heading },
     detail: { ...type.body, color: t.text },
     where: { ...type.caption, color: t.textSoft },
-    told: { ...type.caption, color: t.brand, marginTop: space.xs },
+    told: { ...type.caption, color: t.brandInk, marginTop: space.xs },
 
     answer: {
       flexDirection: 'row',
@@ -228,7 +236,7 @@ const makeStyles = (t: Palette) =>
       backgroundColor: t.brandStrong,
     },
     answerText: { ...type.label, fontFamily: fontFamily.bodySemi, color: t.onBrand },
-    failed: { ...type.caption, color: t.danger },
+    failed: { ...type.caption, color: t.dangerInk },
 
     sectionTitle: { ...type.label, color: t.textSoft },
     entry: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

@@ -13,6 +13,8 @@
  * `MapScreen` cannot be imported under jest, and neither can anything that pulls
  * in `react-native-maps`.
  */
+import type { StringKey } from '../../i18n/strings';
+import type { Translator } from '../../i18n/useT';
 import type { RiskFlag } from '../../types/contracts/risk';
 
 /**
@@ -59,13 +61,13 @@ export function windowText(validFrom: string, validTo: string | null): string {
  * hours because "Tomorrow" is the claim being made — "+24h" reads like a debug
  * affordance, which is what this control was until D09 took `__DEV__` off it.
  */
-export const AS_OF_PRESETS: { hours: number; label: string }[] = [
-  { hours: 0, label: 'Now' },
-  { hours: 3, label: '+3h' },
-  { hours: 6, label: '+6h' },
-  { hours: 12, label: '+12h' },
-  { hours: 24, label: 'Tomorrow' },
-  { hours: 48, label: '+2 days' },
+export const AS_OF_PRESETS: { hours: number; label: StringKey }[] = [
+  { hours: 0, label: 'asOf.now' },
+  { hours: 3, label: 'asOf.plus3' },
+  { hours: 6, label: 'asOf.plus6' },
+  { hours: 12, label: 'asOf.plus12' },
+  { hours: 24, label: 'asOf.tomorrow' },
+  { hours: 48, label: 'asOf.plus2days' },
 ];
 
 /**
@@ -81,18 +83,32 @@ export const AS_OF_PRESETS: { hours: number; label: string }[] = [
  * function of its inputs: a component that reads the clock in its body is not, and
  * `react-hooks/purity` is right to say so.
  */
-export function asOfSummary(offsetHours: number, flags: RiskFlag[], now: number): string {
-  const plural = (n: number) => `${n} ${n === 1 ? 'flag' : 'flags'}`;
-  if (offsetHours === 0) return `Live · ${plural(flags.length)}`;
+export function asOfSummary(
+  tr: Translator,
+  offsetHours: number,
+  flags: RiskFlag[],
+  now: number,
+): string {
+  if (offsetHours === 0) {
+    return flags.length === 1
+      ? tr('asOf.liveOne')
+      : tr('asOf.liveMany', { count: flags.length });
+  }
 
   const at = new Date(now + offsetHours * 3600 * 1000);
+  // The device's own locale for the instant itself, deliberately: this is a
+  // weekday and a clock time, and the phone already knows how its owner writes
+  // those. Only the sentence around it comes from the catalogue.
   const when = at.toLocaleString(undefined, {
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
   });
   const scheduled = flags.filter(isScheduledFlag).length;
-  return scheduled > 0
-    ? `${when} · ${flags.length} flags, ${scheduled} scheduled`
-    : `${when} · ${plural(flags.length)}`;
+  if (scheduled > 0) {
+    return tr('asOf.atScheduled', { when, count: flags.length, scheduled });
+  }
+  return flags.length === 1
+    ? tr('asOf.atOne', { when })
+    : tr('asOf.atMany', { when, count: flags.length });
 }

@@ -20,9 +20,12 @@
  *     <SOSFlow sos={sos} />
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocationStore } from '../../store';
+import { useAuthStore, useLocationStore } from '../../store';
 import AuthService from '../../services/auth.service';
 import { API_BASE_URL } from '../../constants/app.constants';
+import { currentLanguage, translate } from '../../i18n';
+import { cachedContacts } from './emergencyContacts';
+import { openSmsComposer, type SmsOutcome } from './smsFallback';
 
 /** Which half of the send we are in. The upload finishes long before the alert does. */
 export type SosStage = 'uploading' | 'sending';
@@ -69,9 +72,49 @@ export interface SosResult {
    * rather than showing a zero.
    */
   policeStation: string | null;
+  /**
+   * How many contacts the **server** texted, and how many it tried.
+   *
+   * Two numbers rather than one, and never collapsed into a boolean, because
+   * the screen has to be able to say three different things:
+   *
+   * * `attempted > 0, sent > 0` -- "2 of 3 texted". The honest claim is that
+   *   the gateway accepted them; delivery to the handset is reported later and
+   *   the app does not wait for it, so no string here says "delivered".
+   * * `attempted > 0, sent === 0` -- nobody was texted, and there is a reason
+   *   in `smsError` worth showing (an empty SMS balance, a gateway outage).
+   * * `attempted === 0` -- SMS never ran: no API key on the server, or no
+   *   contact has a number that parses. **The tile then says "Not sent"
+   *   rather than "0"**, which is B18's rule arriving in a second place: a
+   *   count is never printed for a channel that did not run, because `0`
+   *   reads as a measurement and this is an absence of one.
+   *
+   * This is separate from `SmsFallbackState`, which is about the *device*
+   * opening a composer. The server texting somebody and this phone offering to
+   * is not the same event, and merging them would let one stand in for the
+   * other.
+   */
+  smsSent: number;
+  smsAttempted: number;
+  /** The server's own words for why no text went out, or undefined. */
+  smsError?: string;
   /** Why it failed. Only set when `ok` is false. */
   message?: string;
 }
+
+/**
+ * What the SMS fallback did, once it has been tried. B20.
+ *
+ * Separate from `SosResult` rather than folded into it, for the same reason
+ * `cameraNotice` is separate: these are two different events with two different
+ * truths, and merging them would let "the composer opened" read as "the alert
+ * was sent". It was not. The person still has to press send, and no state in
+ * this app may imply otherwise.
+ */
+export type SmsFallbackState =
+  | { phase: 'idle' }
+  | { phase: 'preparing' }
+  | { phase: 'done'; outcome: SmsOutcome };
 
 export interface SosController {
   cameraVisible: boolean;
@@ -105,6 +148,23 @@ export interface SosController {
   cameraNotice: string | null;
   /** Close that notice. */
   dismissCameraNotice: () => void;
+  /**
+   * The SMS fallback's state. B20.
+   *
+   * `idle` until the user asks for it. It is never started automatically, and
+   * that is a decision rather than an omission -- see `sendBySms`.
+   */
+  sms: SmsFallbackState;
+  /**
+   * Open the phone's messaging app with an alarm addressed to the emergency
+   * contacts, prefilled.
+   *
+   * Reads the **cached** contact list, because the case this exists for is the
+   * one where the network is gone. See `emergencyContacts.ts`.
+   */
+  sendBySms: () => Promise<void>;
+  /** Put the fallback back to `idle`, after the user has read the outcome. */
+  dismissSms: () => void;
   /**
    * Open the camera. Safe to call from a button, the shake listener, or the
    * hot-word listener.
@@ -140,6 +200,7 @@ export function useSOS(): SosController {
    */
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [minimized, setMinimized] = useState(false);
+  const [sms, setSms] = useState<SmsFallbackState>({ phase: 'idle' });
 
   // A ref, not state: it is read inside `onVideoRecorded`, which was created on
   // an earlier render, and the whole reason this file exists is that reading
@@ -204,7 +265,9 @@ export function useSOS(): SosController {
           await getCurrentLocation();
           finalLocation = useLocationStore.getState().currentLocation;
         } catch (e: any) {
-          throw new Error(e.message || 'Location data unavailable. Cannot send SOS.');
+          throw new Error(
+            e.message || translate(currentLanguage(), 'sos.noLocation'),
+          );
         }
       }
       if (!finalLocation) {
@@ -287,14 +350,20 @@ export function useSOS(): SosController {
             try {
               resolve(JSON.parse(xhr.response));
             } catch {
-              reject(new Error('Invalid server response'));
+              reject(new Error(translate(currentLanguage(), 'sos.badResponse')));
             }
           } else if (xhr.status === 401) {
             reject(new Error('Session expired. Please start the App again or Logout/Login.'));
           } else {
             try {
               const errData = JSON.parse(xhr.response);
-              reject(new Error(errData.detail || errData.message || 'Failed to send SOS'));
+              reject(
+                new Error(
+                  errData.detail ||
+                    errData.message ||
+                    translate(currentLanguage(), 'sos.sendFailed'),
+                ),
+              );
             } catch {
               reject(new Error(`Server Error: ${xhr.status}`));
             }
@@ -314,6 +383,12 @@ export function useSOS(): SosController {
         contactsNotified: data.contacts_notified ?? 0,
         videoAttached: Boolean(uri),
         policeStation: data.police_station ?? null,
+        // Defaulted to 0 rather than to a truthy guess. An older server that
+        // does not send these fields has not texted anybody, and the sheet
+        // saying so is correct for it.
+        smsSent: data.sms_sent ?? 0,
+        smsAttempted: data.sms_attempted ?? 0,
+        smsError: data.sms_error ?? undefined,
       });
     } catch (error: any) {
       console.error('SOS Error:', error);
@@ -322,6 +397,11 @@ export function useSOS(): SosController {
         contactsNotified: 0,
         videoAttached: false,
         policeStation: null,
+        // The request never reached the server, so no server-side text was
+        // sent either. This is exactly the case the device-side composer in
+        // `smsFallback.ts` exists for.
+        smsSent: 0,
+        smsAttempted: 0,
         message: error.message || 'Could not send the alert. Please try again.',
       });
     } finally {
@@ -329,9 +409,93 @@ export function useSOS(): SosController {
     }
   }, [getCurrentLocation]);
 
+  /**
+   * The SMS fallback. B20.
+   *
+   * ## Why this is a button and not an automatic retry
+   *
+   * It would be easy to fire this from the `catch` above, and it would be
+   * wrong. Three reasons, in order of how much they matter:
+   *
+   * 1. **It opens another app.** `Linking.openURL` puts the messaging app in
+   *    the foreground, which backgrounds Meridian. Doing that unprompted, on a
+   *    phone whose owner may be in the middle of something, is the app taking
+   *    the screen away at the worst possible moment.
+   * 2. **It cannot complete on its own.** Google Play will not grant this app
+   *    `SEND_SMS` (see the note in `smsFallback.ts`), so a human has to press
+   *    send. An automatic fallback that still needs a tap is a fallback that
+   *    looks finished and is not -- the exact failure mode this codebase keeps
+   *    refusing to ship.
+   * 3. **The upload may still land.** A 500 is final; a timeout is not. Firing
+   *    an SMS the instant a request fails risks a double alarm from a send that
+   *    was merely slow.
+   *
+   * So the outcome sheet offers it and the person chooses. The gate is the
+   * sheet itself: reaching this function requires somebody to read a failure
+   * and tap a button, which is exactly the condition a shake or hot-word
+   * trigger cannot be assumed to satisfy. Where nobody is looking, no SMS goes
+   * out -- which is the right answer, because an unread composer sitting open
+   * on a locked phone has told no one anything.
+   *
+   * ## Contacts come from the cache, deliberately
+   *
+   * `cachedContacts()` does not touch the network. The caller is already in a
+   * failure path; waiting on a second Supabase request that is about to time
+   * out spends the one resource a person raising an alarm does not have. The
+   * cache is written on every successful load of the contacts screen.
+   */
+  const sendBySms = useCallback(async () => {
+    setSms({ phase: 'preparing' });
+    try {
+      const snapshot = await cachedContacts();
+      const contacts = snapshot?.value ?? [];
+
+      // Straight from the store rather than through this closure, for the same
+      // reason the send path does it: this callback was created on an earlier
+      // render and a location captured there can be stale or null.
+      const location = useLocationStore.getState().currentLocation;
+      const user = useAuthStore.getState().user;
+
+      const outcome = await openSmsComposer(contacts, {
+        senderName: user?.name ?? null,
+        location: location
+          ? { latitude: location.latitude, longitude: location.longitude }
+          : null,
+        at: new Date(),
+        // The server's own words, trimmed. The recipient needs to know this
+        // arrived by SMS because nothing else got through -- it tells them no
+        // police station was emailed and no other contact was notified
+        // automatically, so following up is on them.
+        reason: result?.message ? shortReason(result.message) : null,
+      });
+
+      setSms({ phase: 'done', outcome });
+    } catch (error: any) {
+      // `openSmsComposer` already returns rather than throws, so reaching here
+      // means something below it did -- reading the cache, most likely. Still
+      // reported as an outcome: a person looking at this screen needs an answer,
+      // not a silent no-op.
+      setSms({
+        phase: 'done',
+        outcome: {
+          kind: 'unavailable',
+          message:
+            error?.message ?? 'Could not prepare a text message. Call your contact directly.',
+        },
+      });
+    }
+  }, [result]);
+
+  const dismissSms = useCallback(() => setSms({ phase: 'idle' }), []);
+
   const cancel = useCallback(() => setCameraVisible(false), []);
 
-  const dismissResult = useCallback(() => setResult(null), []);
+  const dismissResult = useCallback(() => {
+    setResult(null);
+    // The fallback belongs to the result that prompted it. Leaving it behind
+    // would mean the next SOS opened with the last one's SMS outcome on screen.
+    setSms({ phase: 'idle' });
+  }, []);
   const dismissCameraNotice = useCallback(() => setCameraNotice(null), []);
 
   const minimize = useCallback(() => setMinimized(true), []);
@@ -395,5 +559,22 @@ ${message}`,
     cancel,
     onVideoRecorded,
     onCameraError,
+    sms,
+    sendBySms,
+    dismissSms,
   };
+}
+
+/**
+ * Trim a server error down to something worth putting in a stranger's text.
+ *
+ * The messages this hook produces are written for the person holding the phone
+ * -- "Session expired. Please start the App again or Logout/Login." -- and that
+ * sentence in an SMS to somebody's mother is noise at best. One short clause,
+ * no instructions, no punctuation games.
+ */
+function shortReason(message: string): string {
+  const firstSentence = message.split(/[.!?]/)[0]?.trim() ?? '';
+  if (!firstSentence) return 'the app could not reach its server';
+  return firstSentence.length > 60 ? `${firstSentence.slice(0, 57)}...` : firstSentence;
 }

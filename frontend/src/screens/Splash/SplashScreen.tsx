@@ -4,10 +4,13 @@ import { useAuthStore } from '../../store';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { fontFamily, space } from '../../theme/type';
 
 const SplashScreen: React.FC = () => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const { initialize } = useAuthStore();
 
@@ -18,12 +21,15 @@ const SplashScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Meridian</Text>
-      <Text style={styles.subtitle}>Your Safety Companion</Text>
-      <ActivityIndicator
-        size="large"
-        color={t.brand}
-        style={styles.loader}
-      />
+      <Text style={styles.subtitle}>{tr('splash.tagline')}</Text>
+      {/*
+        `onBrand`, not `brand`. The container below is filled with `t.brand`, so
+        a spinner in `t.brand` was the same colour as the thing behind it — the
+        splash screen has been showing an invisible loading indicator. Found by
+        B19's contrast pass; the title and subtitle on this screen already use
+        `onBrand` for exactly this reason.
+      */}
+      <ActivityIndicator size="large" color={t.onBrand} style={styles.loader} />
     </View>
   );
 };

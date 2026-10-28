@@ -11,6 +11,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStyles } from '../theme/useStyles';
 import type { Palette } from '../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { compactAgo, compactRemaining, useT, type StringKey, type Translator } from '../i18n';
 import { fontFamily, radius, space, type } from '../theme/type';
 import { Sheet } from './motion';
 import type { RiskFlag } from '../types/contracts/risk';
@@ -60,11 +62,11 @@ export interface RiskFlagSheetProps {
  * drift, and a sheet that said "High" next to an orange pin the map called "Severe"
  * reads as a bug in the data rather than in the palette.
  */
-export const RISK_SEVERITY_BANDS: { min: number; color: string; label: string }[] = [
-  { min: 70, color: '#D32F2F', label: 'Severe' },
-  { min: 50, color: '#F57C00', label: 'High' },
-  { min: 30, color: '#FBC02D', label: 'Moderate' },
-  { min: 0, color: '#78909C', label: 'Low' },
+export const RISK_SEVERITY_BANDS: { min: number; color: string; label: StringKey }[] = [
+  { min: 70, color: '#D32F2F', label: 'band.severe' },
+  { min: 50, color: '#F57C00', label: 'band.high' },
+  { min: 30, color: '#FBC02D', label: 'band.moderate' },
+  { min: 0, color: '#78909C', label: 'band.low' },
 ];
 
 export const riskBand = (severity: number) =>
@@ -81,20 +83,20 @@ export const riskBand = (severity: number) =>
  * it. A kind with no entry falls back to "Disruption" rather than to its raw value, so
  * adding an `IncidentKind` cannot leak a new word onto the screen.
  */
-const KIND_LABELS: Record<string, string> = {
-  road_accident: 'Road incident',
-  fire: 'Fire service activity',
-  blockade: 'Road closure',
-  procession: 'Large gathering',
-  clash: 'Disruption',
-  waterlogging: 'Standing water',
-  construction: 'Road works',
-  utility_outage: 'Utility works',
-  chronic: 'Recurring condition',
-  other: 'Disruption',
+const KIND_LABELS: Record<string, StringKey> = {
+  road_accident: 'kind.road_accident',
+  fire: 'kind.fire',
+  blockade: 'kind.blockade',
+  procession: 'kind.procession',
+  clash: 'kind.clash',
+  waterlogging: 'kind.waterlogging',
+  construction: 'kind.construction',
+  utility_outage: 'kind.utility_outage',
+  chronic: 'kind.chronic',
+  other: 'kind.other',
 };
 
-const kindLabel = (kind: string) => KIND_LABELS[kind] ?? 'Disruption';
+const kindLabel = (tr: Translator, kind: string) => tr(KIND_LABELS[kind] ?? 'kind.other');
 
 /**
  * "3h 20m", "18m", "6 days" — how long until this flag leaves the surface.
@@ -104,20 +106,17 @@ const kindLabel = (kind: string) => KIND_LABELS[kind] ?? 'Disruption';
  * the flag has expired, and the caller renders that case as its own line rather than
  * as "0m".
  */
-function timeRemaining(expiresAt: string, from: string | null): string | null {
+function timeRemaining(
+  tr: Translator,
+  expiresAt: string,
+  from: string | null,
+): string | null {
   const end = new Date(expiresAt).getTime();
   const start = from ? new Date(from).getTime() : Date.now();
-  const minutes = Math.round((end - start) / 60000);
-
-  if (!Number.isFinite(minutes) || minutes <= 0) return null;
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 60 * 24) {
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    return rest ? `${hours}h ${rest}m` : `${hours}h`;
-  }
-  const days = Math.round(minutes / (60 * 24));
-  return days === 1 ? '1 day' : `${days} days`;
+  // The coarsening itself moved to `i18n/duration.ts`, because the status page
+  // and the navigation banner were each doing their own version of it and had
+  // already drifted apart in English.
+  return compactRemaining(tr, Math.round((end - start) / 60000));
 }
 
 /*
@@ -142,15 +141,12 @@ function timeRemaining(expiresAt: string, from: string | null): string | null {
  */
 
 /** "40 min ago", "3 h ago" — relative to the instant the surface was evaluated at. */
-function agoText(iso: string | null, from: string | null): string | null {
+function agoText(tr: Translator, iso: string | null, from: string | null): string | null {
   if (!iso) return null;
   const minutes = Math.round(
     ((from ? new Date(from).getTime() : Date.now()) - new Date(iso).getTime()) / 60000,
   );
-  if (!Number.isFinite(minutes) || minutes < 0) return null;
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 60 * 48) return `${Math.round(minutes / 60)} h ago`;
-  return `${Math.round(minutes / (60 * 24))} days ago`;
+  return compactAgo(tr, minutes);
 }
 
 /** Only real web links open. Fixture sources use a `sample:` scheme and go nowhere. */
@@ -168,11 +164,12 @@ function Row({ label, value }: { label: string; value: string }) {
 
 const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   if (!flag) return null;
 
   const band = riskBand(flag.severityNow);
-  const remaining = timeRemaining(flag.expiresAt, asOf);
+  const remaining = timeRemaining(tr, flag.expiresAt, asOf);
   const isConfirmed = flag.status === 'confirmed';
 
   // How much of the original severity is left. This is the "42% severity remaining"
@@ -191,7 +188,13 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
           <View style={styles.header}>
             <View style={[styles.severityDot, { backgroundColor: band.color }]} />
             <Text style={styles.statement}>{flag.mobilityStatement}</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton} hitSlop={12}>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeButton}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={tr('common.close')}
+            >
               <Ionicons name="close" size={22} color={t.textSoft} />
             </TouchableOpacity>
           </View>
@@ -199,7 +202,7 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
           <View style={styles.badges}>
             <View style={[styles.badge, { backgroundColor: `${band.color}22` }]}>
               <Text style={[styles.badgeText, { color: band.color }]}>
-                {band.label} · {Math.round(flag.severityNow)}/100
+                {tr(band.label)} · {tr('flag.score', { value: Math.round(flag.severityNow) })}
               </Text>
             </View>
 
@@ -218,12 +221,12 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
               <Ionicons
                 name={isConfirmed ? 'checkmark-circle' : 'help-circle-outline'}
                 size={13}
-                color={isConfirmed ? t.ok : t.textSoft}
+                color={isConfirmed ? t.okInk : t.textSoft}
               />
               <Text
                 style={[
                   styles.badgeText,
-                  { color: isConfirmed ? t.ok : t.textSoft },
+                  { color: isConfirmed ? t.okInk : t.textSoft },
                 ]}
               >
                 {/* The count is read from the flag, not assumed. D05 made
@@ -233,38 +236,43 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
                     "1 source" here would have mislabelled exactly the flag whose
                     provenance is most interesting. */}
                 {isConfirmed
-                  ? `Confirmed · ${flag.sourceCount} ${
-                      flag.sourceCount === 1 ? 'source' : 'sources'
-                    }`
-                  : `Unconfirmed · ${flag.sourceCount} ${
-                      flag.sourceCount === 1 ? 'source' : 'sources'
-                    }`}
+                  ? flag.sourceCount === 1
+                    ? tr('flag.confirmedOne')
+                    : tr('flag.confirmedMany', { count: flag.sourceCount })
+                  : flag.sourceCount === 1
+                    ? tr('flag.unconfirmedOne')
+                    : tr('flag.unconfirmedMany', { count: flag.sourceCount })}
               </Text>
             </View>
 
             {isScheduled && (
               <View style={[styles.badge, { backgroundColor: `${t.info}22` }]}>
-                <Ionicons name="calendar-outline" size={13} color={t.info} />
-                <Text style={[styles.badgeText, { color: t.info }]}>Scheduled</Text>
+                <Ionicons name="calendar-outline" size={13} color={t.infoInk} />
+                <Text style={[styles.badgeText, { color: t.infoInk }]}>
+                  {tr('flag.scheduled')}
+                </Text>
               </View>
             )}
           </View>
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
-            <Row label="Category" value={kindLabel(flag.kind)} />
+            <Row label={tr('flag.category')} value={kindLabel(tr, flag.kind)} />
 
             {/* D09. The window comes first for a scheduled flag, because it is the
                 difference between this and every other flag on the map, and because
                 the badge above says "Scheduled" without saying when. */}
             {flag.validFrom && (
-              <Row label="Scheduled for" value={windowText(flag.validFrom, flag.validTo)} />
+              <Row
+                label={tr('flag.scheduledFor')}
+                value={windowText(flag.validFrom, flag.validTo)}
+              />
             )}
 
             {/* "Observed" is the wrong word for a flag read out of an announcement:
                 nobody observed a procession that has not happened. For those,
                 `observedAt` is when it was announced, which is what this says. */}
             <Row
-              label={isScheduled ? 'Announced' : 'Observed'}
+              label={tr(isScheduled ? 'flag.announced' : 'flag.observed')}
               value={clockTime(flag.observedAt)}
             />
 
@@ -274,36 +282,45 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
                 flag authored confirmed has no moment of promotion, and substituting
                 `observedAt` would claim we corroborated it the instant it happened. */}
             {isConfirmed && flag.confirmedAt && (
-              <Row label="Confirmed" value={clockTime(flag.confirmedAt)} />
+              <Row label={tr('flag.confirmed')} value={clockTime(flag.confirmedAt)} />
             )}
             {isConfirmed && !flag.confirmedAt && (
-              <Row label="Confirmed" value="time not recorded" />
+              <Row label={tr('flag.confirmed')} value={tr('flag.timeNotRecorded')} />
             )}
 
             {/* The decay story, in three lines. "74 when observed, 31 now, 42%
                 remaining" is what makes beat 5 legible without narration. */}
-            <Row label="Severity when observed" value={`${Math.round(flag.severity0)}/100`} />
-            <Row label="Severity now" value={`${Math.round(flag.severityNow)}/100`} />
-            <Row label="Remaining" value={`${remainingPercent}% of original`} />
+            <Row
+              label={tr('flag.severityObserved')}
+              value={tr('flag.score', { value: Math.round(flag.severity0) })}
+            />
+            <Row
+              label={tr('flag.severityNow')}
+              value={tr('flag.score', { value: Math.round(flag.severityNow) })}
+            />
+            <Row
+              label={tr('flag.remaining')}
+              value={tr('flag.remainingValue', { percent: remainingPercent })}
+            />
 
             <Row
-              label="Half-life"
+              label={tr('flag.halfLife')}
               value={
                 flag.halfLifeHours >= 48
-                  ? `${Math.round(flag.halfLifeHours / 24)} days`
-                  : `${flag.halfLifeHours}h`
+                  ? tr('dur.days', { count: Math.round(flag.halfLifeHours / 24) })
+                  : tr('dur.hours', { count: flag.halfLifeHours })
               }
             />
             <Row
-              label="Leaves the map"
-              value={remaining ? `in ${remaining}` : 'expired'}
+              label={tr('flag.leavesMap')}
+              value={remaining ? tr('flag.leavesIn', { time: remaining }) : tr('flag.expired')}
             />
             <Row
-              label="Area"
+              label={tr('flag.area')}
               value={
                 flag.radiusM >= 1000
-                  ? `${(flag.radiusM / 1000).toFixed(1)} km radius`
-                  : `${flag.radiusM} m radius`
+                  ? tr('flag.radiusKm', { value: (flag.radiusM / 1000).toFixed(1) })
+                  : tr('flag.radiusM', { value: flag.radiusM })
               }
             />
 
@@ -317,10 +334,10 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
             {flag.sources.length > 0 && (
               <View style={styles.sources}>
                 <Text style={styles.sourcesHeading}>
-                  {flag.sources.length === 1 ? 'Source' : 'Sources'}
+                  {tr(flag.sources.length === 1 ? 'flag.source' : 'flag.sources')}
                 </Text>
                 {flag.sources.map((source, index) => {
-                  const ago = agoText(source.publishedAt, asOf);
+                  const ago = agoText(tr, source.publishedAt, asOf);
                   const linked = isWebLink(source.url);
                   return (
                     <TouchableOpacity
@@ -328,6 +345,19 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
                       style={styles.source}
                       disabled={!linked}
                       onPress={() => Linking.openURL(source.url)}
+                      // Named publisher first: it is the licence for this layer
+                      // to make the claim at all, and it is what tells the
+                      // reader whether to believe the headline that follows.
+                      accessibilityRole={linked ? 'link' : 'text'}
+                      // The publisher's name and its headline are rendered as
+                      // published, in whatever language they were written in.
+                      // Only the punctuation between them comes from here.
+                      accessibilityLabel={tr('flag.sourceAria', {
+                        outlet: outletName(source.sourceId),
+                        ago: ago ? `, ${ago}` : '',
+                        title: source.title ? `. ${source.title}` : '',
+                      })}
+                      accessibilityState={{ disabled: !linked }}
                     >
                       <Text style={styles.sourceId}>
                         {outletName(source.sourceId)}
@@ -354,16 +384,13 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
                 `confidence` is the server's number; this does not re-derive it. */}
             <Text style={styles.footnote}>
               {isConfirmed
-                ? `Reported independently by ${flag.sourceCount} publishers, so this counts at full weight in routing.`
-                : `A single publisher's account, not yet corroborated. It is shown — hollow and dashed on the map — and counted at ${Math.round(
-                    flag.confidence * 100,
-                  )}% weight, never hidden. One source never confirms anything.`}
+                ? tr('flag.footnoteConfirmed', { count: flag.sourceCount })
+                : tr('flag.footnoteUnconfirmed', {
+                    percent: Math.round(flag.confidence * 100),
+                  })}
             </Text>
 
-            <Text style={styles.footnote}>
-              Severity decays on its own. Nothing here is a judgement about a place or
-              the people in it — only about getting through it.
-            </Text>
+            <Text style={styles.footnote}>{tr('flag.footnoteDecay')}</Text>
           </ScrollView>
       </View>
     </Sheet>
@@ -458,7 +485,7 @@ StyleSheet.create({
       color: t.textSoft,
     },
     sourceTitleLink: {
-      color: t.brand,
+      color: t.brandInk,
     },
     sourceAgo: {
       fontFamily: fontFamily.body,

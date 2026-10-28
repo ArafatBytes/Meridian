@@ -34,6 +34,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT, type Translator } from '../../i18n';
 import { glassSurface } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -57,22 +59,23 @@ function sentAt(iso: string): string {
  * resolving to "failed" — telling someone their emergency alert failed when it did
  * not is the worse of the two errors available here.
  */
-function delivery(entry: SosHistoryEntry, t: Palette): {
+function delivery(entry: SosHistoryEntry, t: Palette, tr: Translator): {
   label: string;
   colour: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
 } {
   if (entry.delivered === true) {
-    return { label: 'Delivered', colour: t.ok, icon: 'checkmark-circle' };
+    return { label: tr('history.delivered'), colour: t.ok, icon: 'checkmark-circle' };
   }
   if (entry.delivered === false) {
-    return { label: 'Not delivered', colour: t.danger, icon: 'close-circle' };
+    return { label: tr('history.notDelivered'), colour: t.danger, icon: 'close-circle' };
   }
-  return { label: 'Delivery not recorded', colour: t.textSoft, icon: 'help-circle' };
+  return { label: tr('history.notRecorded'), colour: t.textSoft, icon: 'help-circle' };
 }
 
 const SOSHistoryScreen: React.FC = () => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -90,7 +93,7 @@ const SOSHistoryScreen: React.FC = () => {
       // No 404 special case: the endpoint answers an empty list for someone who
       // has never sent one, because "no alerts" is a fact about them, not a
       // missing resource.
-      setError(messageOf(problem, 'Could not load your SOS history.'));
+      setError(messageOf(problem, tr('history.loadFailed')));
       setEntries([]);
     }
   }, []);
@@ -112,16 +115,21 @@ const SOSHistoryScreen: React.FC = () => {
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>SOS History</Text>
+        <Text style={styles.headerTitle}>{tr('history.title')}</Text>
         <View style={{ width: 24 }} />
       </View>
 
       {entries === null ? (
         <View style={styles.centre}>
-          <ActivityIndicator size="large" color={t.brand} />
+          <ActivityIndicator size="large" color={t.brandInk} />
         </View>
       ) : (
         <ScrollView
@@ -132,7 +140,7 @@ const SOSHistoryScreen: React.FC = () => {
         >
           {error && (
             <View style={styles.errorCard}>
-              <Ionicons name="warning-outline" size={18} color={t.danger} />
+              <Ionicons name="warning-outline" size={18} color={t.dangerInk} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           )}
@@ -140,7 +148,7 @@ const SOSHistoryScreen: React.FC = () => {
           {!error && entries.length === 0 && (
             <View style={styles.emptyCard}>
               <Ionicons name="shield-checkmark-outline" size={40} color={t.textSoft} />
-              <Text style={styles.emptyTitle}>No SOS alerts yet</Text>
+              <Text style={styles.emptyTitle}>{tr('history.empty')}</Text>
               <Text style={styles.emptyText}>
                 When you trigger an SOS, the record of it appears here — when it was sent,
                 where you were, and whether it reached your contacts.
@@ -149,7 +157,7 @@ const SOSHistoryScreen: React.FC = () => {
           )}
 
           {entries.map(entry => {
-            const state = delivery(entry, t);
+            const state = delivery(entry, t, tr);
             return (
               <View key={entry.id} style={styles.card}>
                 <View style={styles.cardTop}>
@@ -162,7 +170,7 @@ const SOSHistoryScreen: React.FC = () => {
 
                 <Text style={styles.detail}>
                   {entry.recipient_count === 0
-                    ? 'No contacts were notified'
+                    ? tr('history.nobodyNotified')
                     : `${entry.recipient_count} ${
                         entry.recipient_count === 1 ? 'contact' : 'contacts'
                       } notified`}
@@ -178,13 +186,13 @@ const SOSHistoryScreen: React.FC = () => {
                   {entry.video_attached && (
                     <View style={styles.tag}>
                       <Ionicons name="videocam-outline" size={12} color={t.textSoft} />
-                      <Text style={styles.tagText}>Video attached</Text>
+                      <Text style={styles.tagText}>{tr('history.videoAttached')}</Text>
                     </View>
                   )}
                   {entry.voice_activated && (
                     <View style={styles.tag}>
                       <Ionicons name="mic-outline" size={12} color={t.textSoft} />
-                      <Text style={styles.tagText}>Voice activated</Text>
+                      <Text style={styles.tagText}>{tr('history.voiceActivated')}</Text>
                     </View>
                   )}
                   {entry.police_station_count > 0 && (
@@ -273,7 +281,7 @@ StyleSheet.create({
       borderRadius: radius.md,
       padding: space.lg,
     },
-    errorText: { ...type.small, color: t.danger, flex: 1 },
+    errorText: { ...type.small, color: t.dangerInk, flex: 1 },
 
     emptyCard: {
       alignItems: 'center',

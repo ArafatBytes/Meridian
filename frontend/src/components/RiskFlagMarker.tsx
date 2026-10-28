@@ -66,6 +66,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../i18n';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStyles } from '../theme/useStyles';
 import type { Palette } from '../theme/palette';
@@ -84,6 +86,7 @@ export const isConfirmedFlag = (flag: RiskFlag): boolean => flag.status === 'con
 
 const RiskFlagMarkerComponent: React.FC<RiskFlagMarkerProps> = ({ flag, onPress }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const band = riskBand(flag.severityNow);
   const confirmed = isConfirmedFlag(flag);
@@ -118,19 +121,25 @@ const RiskFlagMarkerComponent: React.FC<RiskFlagMarkerProps> = ({ flag, onPress 
       title={flag.mobilityStatement}
       // The callout keeps saying it in words as well as in shape. Shape is faster to
       // read; words are what a screen reader and a long-press get.
-      description={`${scheduled ? 'Scheduled · ' : ''}${band.label} · ${Math.round(
-        flag.severityNow,
-      )}/100 · ${
-        confirmed ? `confirmed, ${flag.sourceCount} sources` : 'unconfirmed, 1 source'
-      }`}
+      description={tr(
+        scheduled ? 'marker.flagDescriptionScheduled' : 'marker.flagDescription',
+        {
+          band: band.label,
+          severity: Math.round(flag.severityNow),
+          tier: confirmed
+            ? tr('marker.flagConfirmedShort', { count: flag.sourceCount })
+            : tr('marker.flagUnconfirmedShort'),
+        },
+      )}
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracking}
       onPress={() => onPress(flag)}
-      accessibilityLabel={`${scheduled ? 'Scheduled. ' : ''}${flag.mobilityStatement}. ${
-        confirmed
-          ? `Confirmed by ${flag.sourceCount} independent sources.`
-          : 'Unconfirmed, a single source.'
-      }`}
+      accessibilityLabel={tr(scheduled ? 'marker.flagAriaScheduled' : 'marker.flagAria', {
+        statement: flag.mobilityStatement,
+        tier: confirmed
+          ? tr('marker.flagConfirmed', { count: flag.sourceCount })
+          : tr('marker.flagUnconfirmed'),
+      })}
     >
       <View
         onLayout={settle}

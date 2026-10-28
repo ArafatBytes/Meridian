@@ -18,6 +18,14 @@
  * boilerplate plus one forwarded string is the only shape that survives it. Add
  * a place name, a distance, a severity word, anything derived from the zone
  * other than its verification tier, and the residues differ and this fails.
+ *
+ * ## Both languages, since B20
+ *
+ * The clauses are catalogue keys now, and the rule is about what the product
+ * says rather than about English -- so each language is checked. A second
+ * language is where this invariant is most likely to slip: "বিপজ্জনক এলাকা"
+ * is the sentence a translator reaches for, it is fluent, and it is the one
+ * thing §9 forbids. The banned-word list below therefore has a Bangla half.
  */
 
 import {
@@ -26,7 +34,17 @@ import {
   composeZoneAlert,
   sourceClause,
 } from './alert';
+import { translate, type LanguageCode, type StringKey } from '../../i18n';
 import type { ZoneMeta } from './zones';
+
+/** The real catalogue, one translator per language. */
+const translator = (language: LanguageCode) => (
+  key: StringKey,
+  values?: Record<string, string | number>,
+) => translate(language, key, values);
+
+const en = translator('en');
+const bn = translator('bn');
 
 function meta(overrides: Partial<ZoneMeta> = {}): ZoneMeta {
   return {
@@ -60,10 +78,16 @@ const TIERS: { status: string; sourceCount: number }[] = [
 ];
 
 describe('composeZoneAlert', () => {
-  it('forwards the statement verbatim', () => {
-    const alert = composeZoneAlert(meta({ statement: 'Heavy crowd near Shahbagh.' }));
+  it.each([
+    ['en', en],
+    ['bn', bn],
+  ] as const)('forwards the statement verbatim (%s)', (language, tr) => {
+    // The statement is `framing.py`'s English in both languages -- it is the
+    // backend's prose and there is no Bangla of it to forward. See the note on
+    // `zoneTr` in `alert.ts`.
+    const alert = composeZoneAlert(tr, meta({ statement: 'Heavy crowd near Shahbagh.' }));
     expect(alert.body).toContain('Heavy crowd near Shahbagh.');
-    expect(alert.title).toBe(ZONE_ALERT_TITLE);
+    expect(alert.title).toBe(translate(language, ZONE_ALERT_TITLE));
   });
 
   /**
@@ -72,7 +96,10 @@ describe('composeZoneAlert', () => {
    * Grouped by `(status, sourceCount)` because the corroboration clause
    * legitimately varies with those two and with nothing else.
    */
-  it('is boilerplate plus one forwarded string', () => {
+  it.each([
+    ['en', en],
+    ['bn', bn],
+  ] as const)('is boilerplate plus one forwarded string (%s)', (_language, tr) => {
     const residues: Record<string, Set<string>> = {};
 
     for (const statement of STATEMENTS) {
@@ -80,6 +107,7 @@ describe('composeZoneAlert', () => {
         for (const kind of ['fire', 'blockade', 'waterlogging']) {
           for (const severity of [41, 72.4, 99]) {
             const alert = composeZoneAlert(
+              tr,
               meta({ statement, kind, severity, ...tier }),
             );
             expect(alert.body).toContain(statement);
@@ -102,22 +130,43 @@ describe('composeZoneAlert', () => {
    * residue test above is what catches *new* text) but to pin the handful of
    * words somebody would reach for first when "improving" a zone alert.
    */
-  it('never characterises the place', () => {
-    const banned = [
-      'danger',
-      'dangerous',
-      'unsafe',
-      'risky',
-      'crime',
-      'avoid',
-      'warning',
-      'severe',
-      'critical',
-      'urgent',
-    ];
+  it.each([
+    [
+      'en',
+      en,
+      [
+        'danger',
+        'dangerous',
+        'unsafe',
+        'risky',
+        'crime',
+        'avoid',
+        'warning',
+        'severe',
+        'critical',
+        'urgent',
+      ],
+    ],
+    [
+      // The same words a Bangla writer would reach for. Not a translation of
+      // the list above -- a list of what the slip would actually look like.
+      'bn',
+      bn,
+      [
+        'বিপজ্জনক',
+        'বিপদ',
+        'অনিরাপদ',
+        'অপরাধ',
+        'এড়িয়ে',
+        'সতর্ক',
+        'গুরুতর',
+        'ভয়ঙ্কর',
+      ],
+    ],
+  ] as const)('never characterises the place (%s)', (_language, tr, banned) => {
     for (const statement of STATEMENTS) {
       for (const tier of TIERS) {
-        const alert = composeZoneAlert(meta({ statement, ...tier }));
+        const alert = composeZoneAlert(tr, meta({ statement, ...tier }));
         const text = `${alert.title} ${alert.body}`.toLowerCase();
         for (const word of banned) {
           expect(text).not.toContain(word);
@@ -127,7 +176,7 @@ describe('composeZoneAlert', () => {
   });
 
   it('does not put the severity number in the text', () => {
-    const alert = composeZoneAlert(meta({ severity: 87.4 }));
+    const alert = composeZoneAlert(en, meta({ severity: 87.4 }));
     expect(alert.body).not.toContain('87');
   });
 
@@ -138,21 +187,31 @@ describe('composeZoneAlert', () => {
    * hand in the Supabase console is a real thing on this project. The person is
    * near something flagged; saying so without the detail beats saying nothing.
    */
-  it('still alerts when the statement is missing', () => {
-    const alert = composeZoneAlert(meta({ statement: '' }));
+  it.each([
+    ['en', en],
+    ['bn', bn],
+  ] as const)('still alerts when the statement is missing (%s)', (language, tr) => {
+    const alert = composeZoneAlert(tr, meta({ statement: '' }));
     expect(alert.body.length).toBeGreaterThan(10);
-    expect(alert.body).toContain('approaching');
+    // The proximity clause, which is what is left when there is no statement.
+    expect(alert.body).toContain(translate(language, 'zone.approachClause'));
   });
 });
 
 describe('sourceClause', () => {
   it('states the count only when it corroborates', () => {
-    expect(sourceClause({ status: 'confirmed', sourceCount: 3 })).toContain('3');
-    const single = sourceClause({ status: 'unconfirmed', sourceCount: 1 });
+    expect(sourceClause(en, { status: 'confirmed', sourceCount: 3 })).toContain('3');
+    const single = sourceClause(en, { status: 'unconfirmed', sourceCount: 1 });
     // "1 source" invites the reader to weigh a number; "unconfirmed" tells them
     // the thing that matters. D05's tiering, in the one sentence they may read.
     expect(single).not.toContain('1');
     expect(single.toLowerCase()).toContain('unconfirmed');
+    // And the same shape in Bangla: no digit for the single-source case, which
+    // is the half of this that a translation can quietly undo.
+    expect(sourceClause(bn, { status: 'confirmed', sourceCount: 3 })).toContain('3');
+    expect(sourceClause(bn, { status: 'unconfirmed', sourceCount: 1 })).not.toContain(
+      '1',
+    );
   });
 });
 

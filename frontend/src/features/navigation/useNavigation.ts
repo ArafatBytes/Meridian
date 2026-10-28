@@ -53,6 +53,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Location from 'expo-location';
 
+import { currentLanguage, translate } from '../../i18n';
+
 import {
   advance,
   cumulativeDistances,
@@ -432,7 +434,7 @@ export function useNavigation({
         setState({
           ...IDLE,
           phase: 'idle',
-          error: 'Location permission is needed to follow a route.',
+          error: translate(currentLanguage(), 'nav.permissionNeeded'),
         });
         setActive(false);
         return;
@@ -451,7 +453,7 @@ export function useNavigation({
       setState({
         ...IDLE,
         phase: 'idle',
-        error: error?.message ?? 'Could not start following this route.',
+        error: error?.message ?? translate(currentLanguage(), 'nav.couldNotFollow'),
       });
       setActive(false);
     }

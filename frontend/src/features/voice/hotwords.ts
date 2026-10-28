@@ -41,6 +41,8 @@
  * stranger being told somebody is in danger when they are not.
  */
 
+import type { Translator } from '../../i18n';
+
 /**
  * The shortest hot word worth accepting, in characters.
  *
@@ -148,21 +150,30 @@ export function matchHotWord(transcript: string, phrases: readonly string[]): st
   return null;
 }
 
-/** Why a phrase cannot be used as a hot word, or null if it can. */
-export function hotWordProblem(phrase: string, existing: readonly string[] = []): string | null {
+/**
+ * Why a phrase cannot be used as a hot word, or null if it can.
+ *
+ * `tr` is a parameter rather than a hook: this is a pure function with its own
+ * tests and it is called from a submit handler, not a render.
+ */
+export function hotWordProblem(
+  tr: Translator,
+  phrase: string,
+  existing: readonly string[] = [],
+): string | null {
   const normalised = normalise(phrase);
 
   if (!normalised) {
-    return 'Enter a word or phrase.';
+    return tr('hotWords.errEmpty');
   }
   if (normalised.length < MIN_PHRASE_LENGTH) {
-    return `Too short — use at least ${MIN_PHRASE_LENGTH} characters. Very short phrases are set off by ordinary speech and background noise.`;
+    return tr('hotWords.errShort', { min: MIN_PHRASE_LENGTH });
   }
   if (normalised.length > MAX_PHRASE_LENGTH) {
-    return `Too long — keep it under ${MAX_PHRASE_LENGTH} characters. A whole sentence is never recognised the same way twice.`;
+    return tr('hotWords.errLong', { max: MAX_PHRASE_LENGTH });
   }
   if (existing.some(other => normalise(other) === normalised)) {
-    return 'You already have this phrase.';
+    return tr('hotWords.errDuplicate');
   }
   // A phrase that is a *superset* of an existing one can never fire: the shorter
   // one matches first and triggers, so this one is unreachable. Worth saying,
@@ -171,7 +182,7 @@ export function hotWordProblem(phrase: string, existing: readonly string[] = [])
     other => normalise(other) && phraseWasSaid(normalised, other),
   );
   if (shadowing) {
-    return `"${shadowing}" is already in this phrase, so it would trigger first. This one would never be used.`;
+    return tr('hotWords.errShadowed', { phrase: shadowing });
   }
   return null;
 }

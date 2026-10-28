@@ -40,6 +40,8 @@ import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { glassBar, glassSurface, lift } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -61,6 +63,7 @@ interface Props {
 
 const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const { user } = useAuthStore();
   const insets = useSafeAreaInsets();
@@ -96,8 +99,8 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
     } catch (error: any) {
       console.error('Error fetching hot words:', error);
       dialog.show({
-        title: 'Could not load your phrases',
-        message: 'The server did not answer. Check your connection and try again.',
+        title: tr('hotWords.loadFailed'),
+        message: tr('hotWords.loadFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -111,10 +114,10 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
     // `!newHotWord.trim()`, which accepted "sos" -- three characters, which a
     // recogniser mishears off street noise -- and accepted a phrase already
     // shadowed by a shorter one, which can never fire. See `hotWordProblem`.
-    const problem = hotWordProblem(newHotWord, hotWords.map(hw => hw.hot_word));
+    const problem = hotWordProblem(tr, newHotWord, hotWords.map(hw => hw.hot_word));
     if (problem) {
       dialog.show({
-        title: 'Cannot use that phrase',
+        title: tr('hotWords.cannotUse'),
         message: problem,
         tone: 'warn',
         icon: 'mic-off-outline',
@@ -144,8 +147,8 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
     } catch (error: any) {
       console.error('Error adding hot word:', error);
       dialog.show({
-        title: 'Could not add that phrase',
-        message: 'The server did not answer. Your phrases are unchanged.',
+        title: tr('hotWords.addFailed'),
+        message: tr('hotWords.addFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -156,17 +159,17 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
 
   const deleteHotWord = async (id: string) => {
     dialog.show({
-      title: 'Delete this phrase?',
+      title: tr('hotWords.deleteTitle'),
       // Says what stops working, which "are you sure" does not. This is a
       // safety trigger: somebody deleting one should know the shout stops
       // raising an SOS, not merely that a row disappears.
-      message: 'Saying it out loud will no longer raise an SOS.',
+      message: tr('hotWords.deleteMessage'),
       tone: 'danger',
       icon: 'trash-outline',
       actions: [
-        { label: 'Keep it' },
+        { label: tr('detail.keepIt') },
         {
-          label: 'Delete',
+          label: tr('common.delete'),
           primary: true,
           onPress: async () => {
             try {
@@ -181,8 +184,8 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
             } catch (error: any) {
               console.error('Error deleting hot word:', error);
               dialog.show({
-                title: 'Could not delete that phrase',
-                message: 'The server did not answer. The phrase is still active.',
+                title: tr('hotWords.deleteFailed'),
+                message: tr('hotWords.deleteFailedDetail'),
                 tone: 'danger',
                 icon: 'cloud-offline',
               });
@@ -215,8 +218,8 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
       const result = await dictateOnce();
       if (!result.transcript) {
         dialog.show({
-          title: 'Nothing heard',
-          message: 'Try again, and speak clearly.',
+          title: tr('hotWords.nothingHeard'),
+          message: tr('hotWords.nothingHeardDetail'),
           tone: 'warn',
           icon: 'mic-outline',
         });
@@ -225,8 +228,8 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
       setNewHotWord(result.transcript);
     } catch (error: any) {
       dialog.show({
-        title: 'Cannot dictate on this phone',
-        message: error?.message ?? 'Type the phrase instead.',
+        title: tr('hotWords.cannotDictate'),
+        message: error?.message ?? tr('hotWords.cannotDictateDetail'),
         tone: 'warn',
         icon: 'mic-off-outline',
       });
@@ -238,14 +241,20 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
   const renderHotWord = ({ item }: { item: SOSHotWord }) => (
     <View style={styles.hotWordItem}>
       <View style={styles.hotWordContent}>
-        <Ionicons name="alert-circle" size={24} color={t.danger} />
+        <Ionicons name="alert-circle" size={24} color={t.dangerInk} />
         <Text style={styles.hotWordText}>{item.hot_word}</Text>
       </View>
       <TouchableOpacity
         onPress={() => deleteHotWord(item.id)}
         style={styles.deleteButton}
+        accessibilityRole="button"
+        // B19. The phrase is in the label, not just "Delete". This renders once
+        // per row, so a bare "Delete" would give a screen-reader user a list of
+        // identical buttons and no way to know which one removes the phrase
+        // that triggers their SOS.
+        accessibilityLabel={tr('hotWords.deleteAria', { phrase: item.hot_word })}
       >
-        <Ionicons name="trash-outline" size={20} color={t.danger} />
+        <Ionicons name="trash-outline" size={20} color={t.dangerInk} />
       </TouchableOpacity>
     </View>
   );
@@ -266,10 +275,12 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
         >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>SOS Hot Words</Text>
+        <Text style={styles.headerTitle}>{tr('hotWords.title')}</Text>
         <View style={styles.placeholder} />
       </View>
 
@@ -281,10 +292,16 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
       <TouchableOpacity
         style={styles.guardianLink}
         onPress={() => navigation.navigate('Guardian')}
+        accessibilityRole="link"
+        accessibilityLabel={tr('hotWords.armVoice')}
+        // The subtitle matters here and would otherwise be read as a separate
+        // node, or skipped: this screen manages the phrase list and does not
+        // arm anything, which is the single most confusable thing about it.
+        accessibilityHint={tr('hotWords.armVoiceHint')}
       >
-        <Ionicons name="shield-checkmark-outline" size={20} color={t.brand} />
+        <Ionicons name="shield-checkmark-outline" size={20} color={t.brandInk} />
         <View style={styles.guardianLinkBody}>
-          <Text style={styles.guardianLinkTitle}>Arm Voice SOS</Text>
+          <Text style={styles.guardianLinkTitle}>{tr('hotWords.armVoice')}</Text>
           <Text style={styles.guardianLinkSubtitle}>
             Listening, the shout threshold and the live meter are on the Guardian screen.
           </Text>
@@ -296,7 +313,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.inputContainer}>
           <TextInput
             style={styles.input}
-            placeholder="Enter SOS hot word or phrase..."
+            placeholder={tr('hotWords.placeholder')}
             placeholderTextColor={t.textSoft}
             value={newHotWord}
             onChangeText={setNewHotWord}
@@ -314,11 +331,20 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
             style={[styles.voiceButton, isTranscribing && styles.listeningButton]}
             onPress={startVoiceInput}
             disabled={isTranscribing}
+            accessibilityRole="button"
+            // The label follows the state, because the visible label does. A
+            // fixed "Dictate" while the button reads "Listening..." would put
+            // the screen reader and the screen into disagreement.
+            accessibilityLabel={
+              isTranscribing ? tr('hotWords.listeningAria') : tr('hotWords.dictateAria')
+            }
+            accessibilityHint={tr('hotWords.dictateHint')}
+            accessibilityState={{ disabled: isTranscribing, busy: isTranscribing }}
           >
             {isTranscribing ? (
               <ActivityIndicator size="small" color={t.onBrand} />
             ) : (
-              <Ionicons name="mic" size={24} color={t.brand} />
+              <Ionicons name="mic" size={24} color={t.brandInk} />
             )}
             <Text
               style={[
@@ -326,7 +352,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
                 isTranscribing && styles.listeningButtonText,
               ]}
             >
-              {isTranscribing ? 'Listening…' : 'Dictate'}
+              {isTranscribing ? tr('hotWords.listening') : tr('hotWords.dictate')}
             </Text>
           </TouchableOpacity>
 
@@ -337,15 +363,22 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
             ]}
             onPress={addHotWord}
             disabled={loading || isTranscribing}
+            accessibilityRole="button"
+            // One key for the visible label and the screen-reader one. They
+            // differed only in capitalisation before, which a screen reader
+            // reads identically -- and Bangla has no capitals at all.
+            accessibilityLabel={tr('hotWords.add')}
+            accessibilityHint={tr('hotWords.addHint')}
+            accessibilityState={{ disabled: loading || isTranscribing, busy: loading }}
           >
             <Ionicons name="add" size={24} color={t.onBrand} />
-            <Text style={styles.addButtonText}>Add Hot Word</Text>
+            <Text style={styles.addButtonText}>{tr('hotWords.add')}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       <View style={styles.listSection}>
-        <Text style={styles.sectionTitle}>Your SOS Hot Words</Text>
+        <Text style={styles.sectionTitle}>{tr('hotWords.listTitle')}</Text>
         {hotWords.length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons
@@ -353,10 +386,8 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
               size={64}
               color={t.textFaint}
             />
-            <Text style={styles.emptyStateText}>No SOS hot words yet</Text>
-            <Text style={styles.emptyStateSubtext}>
-              Add words or phrases that will trigger emergency alerts
-            </Text>
+            <Text style={styles.emptyStateText}>{tr('hotWords.empty')}</Text>
+            <Text style={styles.emptyStateSubtext}>{tr('hotWords.emptyDetail')}</Text>
           </View>
         ) : (
           <FlatList
@@ -456,7 +487,7 @@ StyleSheet.create({
     },
     voiceButtonText: {
       ...type.bodyStrong,
-      color: t.brand,
+      color: t.brandInk,
     },
     listeningButton: {
       backgroundColor: t.brand,

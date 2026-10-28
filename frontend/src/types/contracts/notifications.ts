@@ -13,6 +13,8 @@
  * field to be dropped silently.
  */
 
+import type { StringKey } from '../../i18n';
+
 /**
  * What may interrupt this user. Mirrors `AlertPreferences` in
  * `app/alerts/policy.py` and the `notification_preferences` table.
@@ -123,45 +125,55 @@ export interface PushDiagnosis {
 /**
  * The one blocking problem to show the user, or null when push should work.
  *
- * Ordered by what to fix first, and it returns a single string rather than a list
- * because a settings screen showing four simultaneous complaints gets ignored.
- * Each message names the thing to do, not the thing that is wrong.
+ * Ordered by what to fix first, and it returns a single problem rather than a
+ * list because a settings screen showing four simultaneous complaints gets
+ * ignored. Each message names the thing to do, not the thing that is wrong.
+ *
+ * ## Why it returns a key and not a sentence
+ *
+ * B20. The words live in the catalogue, so the Alerts screen looks them up and
+ * the sentence follows a language switch without this contract taking a
+ * dependency on the i18n hook -- the same arrangement `types/contracts/crime.ts`
+ * asked for in its own header. `lastRejection` is the one case with a value in
+ * it, so the return carries optional `values` for the interpolation.
  */
-export function blockingPushProblem(diagnosis: PushDiagnosis): string | null {
+export interface PushProblem {
+  key: StringKey;
+  values?: Record<string, string | number>;
+}
+
+export function blockingPushProblem(diagnosis: PushDiagnosis): PushProblem | null {
   if (!diagnosis.isPhysicalDevice) {
-    return 'Push notifications need a real phone — a simulator cannot receive them.';
+    return { key: 'push.needsRealPhone' };
   }
   if (diagnosis.isExpoGo) {
-    return (
-      'Expo Go cannot receive push notifications on Android. Install the ' +
-      'development build to test alerts.'
-    );
+    return { key: 'push.expoGo' };
   }
   if (!diagnosis.hasProjectId) {
-    return 'This build has no EAS project id, so it cannot obtain a push token.';
+    return { key: 'push.noProjectId' };
   }
   if (!diagnosis.permissionGranted) {
-    return diagnosis.canAskAgain
-      ? 'Allow notifications to receive alerts about roads near you.'
-      : 'Notifications are blocked. Turn them on in your phone’s settings for Meridian.';
+    return diagnosis.canAskAgain ? { key: 'push.allowThem' } : { key: 'push.blocked' };
   }
   if (!diagnosis.tokenObtained) {
-    return 'Could not get a push token from Expo. Reopen the app to try again.';
+    return { key: 'push.noToken' };
   }
   if (diagnosis.serverPushEnabled === false) {
-    return 'Alert delivery is switched off on the server (PUSH_ENABLED).';
+    return { key: 'push.serverOff' };
   }
   if (diagnosis.serverPushEnabled === null) {
-    return 'Could not reach the server to check alert delivery.';
+    return { key: 'push.serverUnreachable' };
   }
   if (diagnosis.registeredDevices === 0) {
-    return 'This device is not registered for alerts yet. Reopen the app to register it.';
+    return { key: 'push.notRegistered' };
   }
   // A rejection is reported last among the hard failures: push is configured,
   // and this is the only signal that FCM credentials are missing on the EAS
   // project — the one prerequisite the server cannot check directly.
   if (diagnosis.lastRejection) {
-    return `The last alert was rejected: ${diagnosis.lastRejection}`;
+    // The rejection text is FCM's or Expo's own and arrives in English; the
+    // sentence around it does not have to be.
+    return { key: 'push.lastRejected', values: { detail: diagnosis.lastRejection } };
   }
   // Last of all, and deliberately after `lastRejection`: everything above this
   // means no notification arrives at all, while this one means it arrives and
@@ -169,15 +181,11 @@ export function blockingPushProblem(diagnosis: PushDiagnosis): string | null {
   // and the only one the user can fix in two taps, so it is the thing to say
   // once nothing else is broken.
   if (diagnosis.batteryOptimized === true) {
-    // Names the symptom before the cause, because the symptom is what the
-    // person has noticed: notifications that turn up when they pick the phone
-    // up. A sentence opening with "battery optimisation" is about Android
-    // rather than about them.
-    return (
-      'Check-ins may not arrive until you wake the phone. Android is allowed ' +
-      'to pause Meridian in the background — allow it to run unrestricted so ' +
-      'a journey check-in reaches you while the phone is in your pocket.'
-    );
+    // The string names the symptom before the cause, because the symptom is
+    // what the person has noticed: notifications that turn up when they pick
+    // the phone up. A sentence opening with "battery optimisation" is about
+    // Android rather than about them.
+    return { key: 'push.batteryOptimised' };
   }
   return null;
 }

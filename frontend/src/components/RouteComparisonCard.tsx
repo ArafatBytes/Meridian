@@ -62,6 +62,8 @@ import { Glass } from './motion';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStyles } from '../theme/useStyles';
 import type { Palette } from '../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT, type Translator } from '../i18n';
 import { crimeColor } from '../types/contracts/crime';
 import { fontFamily, radius, space, type } from '../theme/type';
 import type { RouteResponse } from '../services/route.service';
@@ -111,13 +113,9 @@ export const safetyColour = (score: number, t: Palette): string => {
 };
 
 /** `local` needs no mention; anything else is a degraded answer and must be visible. */
-const engineNote = (engine: string): string | null => {
-  if (engine === 'public-demo') {
-    return 'Routed by a public demo server — the local routing engine did not answer.';
-  }
-  if (engine === 'straight-line') {
-    return 'No routing engine answered. This is a straight-line estimate, not a road route.';
-  }
+const engineNote = (tr: Translator, engine: string): string | null => {
+  if (engine === 'public-demo') return tr('route.enginePublicDemo');
+  if (engine === 'straight-line') return tr('route.engineStraightLine');
   return null;
 };
 
@@ -130,6 +128,7 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
   onStart,
 }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   // Collapsed by default: the first thing a user wants after asking for a route
   // is to see the route.
@@ -138,7 +137,7 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
   if (!route) return null;
 
   const colour = safetyColour(route.safety_score, t);
-  const caveats = [...route.notes, engineNote(route.engine)].filter(
+  const caveats = [...route.notes, engineNote(tr, route.engine)].filter(
     (note): note is string => Boolean(note),
   );
 
@@ -210,9 +209,20 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
               style={[styles.tab, active && styles.tabActive]}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
+              // The safety score is the reason to choose one of these over
+              // another, and it is drawn as a second `Text` inside the tab. A
+              // reader announcing only "Recommended" gives a user the tab names
+              // and withholds the one number the choice turns on.
+              accessibilityLabel={tr('route.tabAria', {
+                name:
+                  index === 0
+                    ? tr('route.recommended')
+                    : tr('route.option', { n: index + 1 }),
+                score: Math.round(candidate.safety_score),
+              })}
             >
               <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                {index === 0 ? 'Recommended' : `Option ${index + 1}`}
+                {index === 0 ? tr('route.recommended') : tr('route.option', { n: index + 1 })}
               </Text>
               <Text
                 style={[
@@ -230,7 +240,7 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
                   { color: active ? t.onBrand : safetyColour(candidate.safety_score, t) },
                 ]}
               >
-                {Math.round(candidate.safety_score)}/100
+                {tr('route.score', { value: Math.round(candidate.safety_score) })}
               </Text>
             </TouchableOpacity>
           );
@@ -242,43 +252,50 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
           <Ionicons name="shield-checkmark" size={16} color={colour} />
           {/* NN/100 — not a percentage. See the module docstring. */}
           <Text style={[styles.statValue, { color: colour }]}>
-            {Math.round(route.safety_score)}/100
+            {tr('route.score', { value: Math.round(route.safety_score) })}
           </Text>
-          <Text style={styles.statLabel}>safety</Text>
+          <Text style={styles.statLabel}>{tr('route.safety')}</Text>
         </View>
 
         <View style={styles.stat}>
           <Ionicons name="time-outline" size={16} color={t.text} />
-          <Text style={styles.statValue}>{route.duration_minutes} min</Text>
+          <Text style={styles.statValue}>
+            {tr('dur.min', { count: route.duration_minutes })}
+          </Text>
           {/* The label carries where the number came from, so a calibration is never
               mistaken for a measurement. Driving times are scaled from the graph's
               free-flow speeds (54.8 km/h measured across central Dhaka, which is
               absurd); walking times are computed from distance because OSRM answers a
               /foot/ request from the car graph. Both are estimates and say so. */}
           <Text style={styles.statLabel}>
+            {/* `notes` is the server's own English, matched as data rather
+                than read as prose -- the same strings `backend/app/routing`
+                emits. Only the label this picks is translated. */}
             {route.notes.length === 0
-              ? 'from the road map'
+              ? tr('route.fromRoadMap')
               : route.notes.some(n => n.startsWith('Walking'))
-                ? 'walking estimate'
-                : 'in traffic (est.)'}
+                ? tr('route.walkingEstimate')
+                : tr('route.inTraffic')}
           </Text>
         </View>
 
         <View style={styles.stat}>
           <MaterialCommunityIcons name="map-marker-distance" size={16} color={t.text} />
-          <Text style={styles.statValue}>{route.distance_km.toFixed(1)} km</Text>
-          <Text style={styles.statLabel}>distance</Text>
+          <Text style={styles.statValue}>
+            {tr('dur.km', { count: route.distance_km.toFixed(1) })}
+          </Text>
+          <Text style={styles.statLabel}>{tr('route.distance')}</Text>
         </View>
 
         <View style={styles.stat}>
           <Ionicons
             name="alert-circle-outline"
             size={16}
-            color={route.flags.length > 0 ? t.warn : t.ok}
+            color={route.flags.length > 0 ? t.warnInk : t.okInk}
           />
           <Text style={styles.statValue}>{route.flags.length}</Text>
           <Text style={styles.statLabel}>
-            {route.flags.length === 1 ? 'flag' : 'flags'}
+            {tr(route.flags.length === 1 ? 'route.flagOne' : 'route.flagMany')}
           </Text>
         </View>
       </View>
@@ -306,26 +323,20 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
           {routes.length === 1 && (
             <View style={styles.caveat}>
               <Ionicons name="git-branch-outline" size={14} color={t.textFaint} />
-              <Text style={styles.caveatText}>
-                Only one sensible route exists between these points, so there is nothing
-                to compare. Nothing on it was worth a detour.
-              </Text>
+              <Text style={styles.caveatText}>{tr('route.onlyOne')}</Text>
             </View>
           )}
 
           {route.filter_relaxed && (
             <View style={styles.caveat}>
-              <Ionicons name="information-circle-outline" size={14} color={t.info} />
-              <Text style={styles.caveatText}>
-                Every available route exceeds your safety preference. These are shown
-                best-first rather than hiding them.
-              </Text>
+              <Ionicons name="information-circle-outline" size={14} color={t.infoInk} />
+              <Text style={styles.caveatText}>{tr('route.relaxed')}</Text>
             </View>
           )}
 
           {caveats.map(note => (
             <View key={note} style={styles.caveat}>
-              <Ionicons name="warning-outline" size={14} color={t.warn} />
+              <Ionicons name="warning-outline" size={14} color={t.warnInk} />
               <Text style={styles.caveatText}>{note}</Text>
             </View>
           ))}
@@ -354,11 +365,15 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
                   <Text style={styles.flagText}>
                     {flag.mobility_statement}
                     <Text style={styles.flagMeta}>
+                      {'  ·  '}
                       {flag.kind === 'chronic'
-                        ? '  ·  historical pattern'
-                        : `  ·  ${flag.source_count} ${
-                            flag.source_count === 1 ? 'source' : 'sources'
-                          }${flag.status === 'confirmed' ? '' : ', unconfirmed'}`}
+                        ? tr('route.historicalPattern')
+                        : (flag.source_count === 1
+                            ? tr('route.sourceOne')
+                            : tr('route.sourceMany', { count: flag.source_count })) +
+                          (flag.status === 'confirmed'
+                            ? ''
+                            : tr('route.unconfirmedSuffix'))}
                     </Text>
                   </Text>
                 </View>
@@ -381,7 +396,7 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
               `CommunityClusterMarker` for why that restraint is deliberate. */}
           {clusters.length > 0 && (
             <View style={styles.flagList}>
-              <Text style={styles.clusterLabel}>Community reports</Text>
+              <Text style={styles.clusterLabel}>{tr('route.communityReports')}</Text>
               {clusters.map(cluster => (
                 <View key={cluster.cluster_id} style={styles.flagRow}>
                   <View
@@ -397,13 +412,16 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
                   <Text style={styles.flagText}>
                     {cluster.statement}
                     <Text style={styles.flagMeta}>
-                      {`  ·  ${cluster.reporter_count} ${
-                        cluster.reporter_count === 1 ? 'person' : 'people'
-                      }${
-                        cluster.report_count > cluster.reporter_count
-                          ? ` from ${cluster.report_count} reports`
-                          : ''
-                      }${cluster.status === 'corroborated' ? '' : ', not yet corroborated'}`}
+                      {'  ·  '}
+                      {(cluster.reporter_count === 1
+                        ? tr('route.personOne')
+                        : tr('route.personMany', { count: cluster.reporter_count })) +
+                        (cluster.report_count > cluster.reporter_count
+                          ? tr('route.fromReports', { count: cluster.report_count })
+                          : '') +
+                        (cluster.status === 'corroborated'
+                          ? ''
+                          : tr('route.notCorroborated'))}
                     </Text>
                   </Text>
                 </View>
@@ -426,7 +444,7 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
               bad the place is is not. */}
           {newsCrime.length > 0 && (
             <View style={styles.flagList}>
-              <Text style={styles.clusterLabel}>Reported in the news</Text>
+              <Text style={styles.clusterLabel}>{tr('route.inTheNews')}</Text>
               {newsCrime.map(incident => (
                 <View key={incident.incident_id} style={styles.flagRow}>
                   <View
@@ -445,7 +463,10 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
                     {incident.statement}
                     <Text style={styles.flagMeta}>
                       {incident.source_count > 1
-                        ? `  ·  ${incident.source_count} independent publishers`
+                        ? '  ·  ' +
+                          tr('route.independentPublishers', {
+                            count: incident.source_count,
+                          })
                         : ''}
                     </Text>
                   </Text>
@@ -471,10 +492,10 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
           onPress={onStart}
           style={styles.start}
           accessibilityRole="button"
-          accessibilityLabel="Start following this route"
+          accessibilityLabel={tr('route.startAria')}
         >
           <Ionicons name="navigate" size={16} color={t.onBrand} />
-          <Text style={styles.startText}>Start</Text>
+          <Text style={styles.startText}>{tr('route.start')}</Text>
         </Pressable>
       )}
 
@@ -484,29 +505,31 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
           style={styles.toggle}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={expanded ? 'Hide route details' : 'Show route details'}
+          accessibilityLabel={
+            expanded ? tr('route.hideDetailsAria') : tr('route.showDetailsAria')
+          }
         >
           <Text style={styles.toggleText}>
             {expanded
-              ? 'Hide details'
+              ? tr('route.hideDetails')
               : route.flags.length > 0
-                ? `Details · ${route.flags.length} ${
-                    route.flags.length === 1 ? 'flag' : 'flags'
-                  } on this route`
+                ? route.flags.length === 1
+                  ? tr('route.detailsFlagOne')
+                  : tr('route.detailsFlagMany', { count: route.flags.length })
                 : // Flags first when there are any: they are the stronger claim and
                   // what the score is mostly made of. Clusters get the label only
                   // when they are the only thing there is to say, which is also the
                   // case where a bare "Details" would hide the whole point.
                   clusters.length > 0
-                  ? `Details · ${clusters.length} report ${
-                      clusters.length === 1 ? 'area' : 'areas'
-                    } on this route`
-                  : 'Details'}
+                  ? clusters.length === 1
+                    ? tr('route.detailsAreaOne')
+                    : tr('route.detailsAreaMany', { count: clusters.length })
+                  : tr('route.details')}
           </Text>
           <Ionicons
             name={expanded ? 'chevron-down' : 'chevron-up'}
             size={14}
-            color={t.brand}
+            color={t.brandInk}
           />
         </Pressable>
       )}
@@ -548,7 +571,7 @@ StyleSheet.create({
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: t.line,
     },
-    toggleText: {      ...type.caption, color: t.brand },
+    toggleText: {      ...type.caption, color: t.brandInk },
     tabs: { gap: space.sm, paddingBottom: space.sm },
     tab: {
       paddingHorizontal: space.lg,

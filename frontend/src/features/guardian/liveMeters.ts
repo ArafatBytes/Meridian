@@ -24,6 +24,8 @@
 
 import { create } from 'zustand';
 
+import type { VoiceBlock } from '../voice/blocks';
+
 export interface LiveMeters {
   /** Whether the recogniser is actually running. */
   listening: boolean;
@@ -35,8 +37,14 @@ export interface LiveMeters {
   heard: string;
   /** A transient problem, e.g. heard the phrase but not loudly enough. */
   error: string | null;
-  /** Why the guard cannot listen at all, when it cannot. */
-  unavailable: string | null;
+  /**
+   * Why the guard cannot listen at all, when it cannot.
+   *
+   * A code, not a sentence. The screen looks the words up at render, which is
+   * what lets it both translate the refusal and branch on it -- see
+   * `features/voice/blocks.ts` for the bug that made the difference.
+   */
+  unavailable: VoiceBlock | null;
 
   set: (patch: Partial<Omit<LiveMeters, 'set' | 'reset'>>) => void;
   reset: () => void;

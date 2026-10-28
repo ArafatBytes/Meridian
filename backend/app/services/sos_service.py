@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import tempfile
@@ -12,6 +13,7 @@ from app.casework.thana import DHAKA_CITY_DISTRICT, MAX_PLAUSIBLE_KM, nearest_th
 from app.models.emergency_contact import EmergencyContact
 from app.models.sos import SOSIncident
 from app.services.email_service import email_service
+from app.services.sms_service import SmsResult, sms_service
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -225,6 +227,15 @@ class SOSService:
             
             # Extract email addresses from contacts
             recipient_emails = [c.email for c in contacts if c.email]
+
+            # And their phone numbers, for the text message.
+            #
+            # Contacts only -- never the thana. `police_stations.csv` has a
+            # phone column, and texting it would be defect 17 all over again
+            # with a worse blast radius: those numbers are unverified, this code
+            # must not invent or infer one, and an SMS to a wrong police number
+            # cannot be recalled. The thana gets the email it already gets.
+            contact_numbers = [c.phone for c in contacts if c.phone]
             
             # 2. Route to the thana whose jurisdiction this location falls in.
             #
@@ -244,12 +255,17 @@ class SOSService:
             # sending the same alert twice reads as a bug to whoever receives it.
             recipient_emails = list(set(recipient_emails))
 
-            if not recipient_emails:
+            # Both channels, not just email: a contact with a phone number and
+            # no email is now reachable, so refusing on the email list alone
+            # would turn a sendable alert into a failure.
+            if not recipient_emails and not contact_numbers:
                 logger.warning(f"No recipients found (contacts or police) for user {user_id}")
                 return {
                     "success": False,
-                    "message": "No email recipients found (add contacts or move closer to police station)",
-                    "contacts_notified": 0
+                    "message": "No emergency contacts to alert. Add a contact in Profile.",
+                    "contacts_notified": 0,
+                    "sms_attempted": 0,
+                    "sms_sent": 0,
                 }
 
             # 3. Handle video file if provided
@@ -259,13 +275,47 @@ class SOSService:
                 if not video_path:
                     logger.error("Failed to save video, proceeding without it")
 
-            # 4. Send email alerts
-            success = await email_service.send_sos_alert(
-                to_emails=recipient_emails,
-                user_name=user_name,
-                location=location,
-                video_path=video_path
+            # 4. Send both channels -- at the same time, not one after the other.
+            #
+            # This is the whole reason the SMS is worth adding, so it is worth
+            # being precise about. `send_sos_alert` is documented as taking
+            # **2 minutes 34 seconds** on a real SOS with a 16.45 MB video: it
+            # reads the file, base64-encodes it and holds an SMTP conversation
+            # open for the upload. A text message that waited its turn behind
+            # that would land two and a half minutes after the button was
+            # pressed, by which time the email it was meant to beat has already
+            # arrived.
+            #
+            # `asyncio.gather` starts both now. The SMS finishes in about a
+            # second whatever the video is doing, and the request still returns
+            # when the slower of the two is done -- which is what the progress
+            # bar on the device is already showing.
+            #
+            # `return_exceptions=True` because the two must not be able to lose
+            # each other. Both halves are already written to return rather than
+            # raise; this is the belt on top of that, so a bug in one transport
+            # cannot discard a successful send by the other.
+            email_ok, sms = self._settle(
+                await asyncio.gather(
+                    self._send_email(
+                        to_emails=recipient_emails,
+                        user_name=user_name,
+                        location=location,
+                        video_path=video_path,
+                    ),
+                    sms_service.send_sos_sms(
+                        to_numbers=contact_numbers,
+                        user_name=user_name,
+                        location=location,
+                    ),
+                    return_exceptions=True,
+                )
             )
+
+            # Either channel reaching anybody is a sent alert. Email-only was
+            # the old definition and would now report a successful SOS as a
+            # failure whenever SMTP was the half that broke.
+            success = email_ok or sms.any_sent
 
             # 5. Record the incident -- defect 35.
             #
@@ -285,6 +335,9 @@ class SOSService:
                 recipient_count=len(recipient_emails),
                 police_station_count=len(police_emails),
                 delivered=success,
+                email_delivered=email_ok,
+                sms_attempted=sms.attempted,
+                sms_sent=sms.sent,
                 video_attached=video_path is not None,
                 voice_activated=voice_activated,
             )
@@ -304,8 +357,12 @@ class SOSService:
 
             return {
                 "success": success,
-                "message": "SOS alert sent successfully" if success else "Failed to send SOS alert",
-                "contacts_notified": len(recipient_emails) if success else 0,
+                "message": _outcome_message(email_ok, sms),
+                # Gated on the **email** now, not on overall success. With two
+                # channels, `success` can be true because the texts went while
+                # SMTP was down, and reporting the email recipients in that case
+                # would be a count of people who were not in fact emailed.
+                "contacts_notified": len(recipient_emails) if email_ok else 0,
                 "video_attached": video_path is not None,
                 "police_stations_found": len(police_emails),
                 # The thana's name, so the app can say *which* station was told
@@ -313,6 +370,14 @@ class SOSService:
                 # name is. None when no station was notified.
                 "police_station": station["name"] if station else None,
                 "incident_id": incident_id,
+                # The SMS half, as three separate facts rather than one boolean.
+                # "texted 2 of 3" and "texted nobody because the account is out
+                # of balance" are different things for the app to say, and
+                # collapsing them is how a screen ends up implying the first
+                # when the second happened.
+                "sms_attempted": sms.attempted,
+                "sms_sent": sms.sent,
+                "sms_error": sms.first_failure,
             }
 
         except Exception as e:
@@ -320,8 +385,73 @@ class SOSService:
             return {
                 "success": False,
                 "message": str(e),
-                "contacts_notified": 0
+                "contacts_notified": 0,
+                "sms_attempted": 0,
+                "sms_sent": 0,
             }
+
+    @staticmethod
+    async def _send_email(
+        *,
+        # `list` and `str | None` rather than the `List`/`Optional` this file
+        # uses elsewhere. The neighbours predate any linting, ruff's `UP` rules
+        # are selected in `pyproject.toml`, and matching the old style would have
+        # added two findings to a file this change should leave no worse than it
+        # found it.
+        to_emails: list[str],
+        user_name: str,
+        location: dict,
+        video_path: str | None,
+    ) -> bool:
+        """
+        The email half, or False when there is nobody to email.
+
+        The guard is not idle defensiveness. `email_service._address` puts a
+        single recipient in `To` and several in `Bcc`; handed an empty list it
+        falls through to `msg["To"] = FROM_EMAIL`, so an SOS with no email
+        recipients would mail the alert to Meridian's own inbox and report it as
+        delivered. A contact row cannot currently exist without an email -- the
+        column is NOT NULL -- so this is insurance against a schema change
+        rather than a live bug, and it is here because the SMS half made
+        "recipients on one channel but not the other" reachable for the first
+        time.
+        """
+        if not to_emails:
+            logger.warning("No email recipients for this SOS; the text message is the only channel")
+            return False
+        return await email_service.send_sos_alert(
+            to_emails=to_emails,
+            user_name=user_name,
+            location=location,
+            video_path=video_path,
+        )
+
+    @staticmethod
+    def _settle(outcomes: list) -> tuple[bool, SmsResult]:
+        """
+        Unpack `gather(email, sms, return_exceptions=True)`.
+
+        Exists so that the send site above reads as two sends and not as four
+        lines of isinstance checks. An exception from either becomes that
+        channel's failure and nothing else: the point of `return_exceptions` is
+        that one transport raising must not discard the other's success, and
+        that only holds if whoever unpacks the results honours it.
+        """
+        email_outcome, sms_outcome = outcomes
+
+        if isinstance(email_outcome, BaseException):
+            logger.error("SOS email raised: %s", email_outcome)
+            email_ok = False
+        else:
+            email_ok = bool(email_outcome)
+
+        if isinstance(sms_outcome, BaseException):
+            logger.error("SOS SMS raised: %s", sms_outcome)
+            sms = SmsResult(failures=("A text message could not be sent.",))
+        else:
+            sms = sms_outcome
+
+        return email_ok, sms
 
     async def _record_incident(
         self,
@@ -335,6 +465,9 @@ class SOSService:
         delivered: bool,
         video_attached: bool,
         voice_activated: bool = False,
+        email_delivered: bool | None = None,
+        sms_attempted: int = 0,
+        sms_sent: int = 0,
     ) -> str | None:
         """
         Write one row to `sos_incidents`. Returns its id, or None if the write
@@ -381,6 +514,18 @@ class SOSService:
                         "police_station_count": police_station_count,
                         "delivered": delivered,
                         "video_attached": video_attached,
+                        # Per channel, because `delivered` is now an OR of two
+                        # of them and on its own can no longer answer "did the
+                        # text go?". The history screen asks exactly that.
+                        #
+                        # Counts, not numbers: the phone numbers are already in
+                        # `emergency_contacts`, and copying them here would put
+                        # personal data in a second table with its own lifetime
+                        # -- the same reason this blob holds contact ids rather
+                        # than addresses.
+                        "email_delivered": email_delivered,
+                        "sms_attempted": sms_attempted,
+                        "sms_sent": sms_sent,
                     }
                 ),
                 # B8 / S18. Passed through from the client rather than inferred:
@@ -461,6 +606,32 @@ class SOSService:
         except Exception as e:
             logger.error(f"Error saving video: {e}")
             return None
+
+
+def _outcome_message(email_ok: bool, sms: SmsResult) -> str:
+    """
+    One sentence for the device, describing what actually happened.
+
+    The old string was `"SOS alert sent successfully"` or
+    `"Failed to send SOS alert"`, which with two channels has a gap in the
+    middle wide enough to hide the interesting cases in: emailed but not texted,
+    texted but not emailed.
+
+    **Silent about SMS when SMS was never tried.** `attempted == 0` covers both
+    "no API key on this server" and "no contact has a textable number", and
+    neither is news the person pressing the button can act on in the next thirty
+    seconds. The app surfaces those through `sms_error` instead, where the screen
+    can place them without putting a configuration problem in the headline.
+    """
+    if email_ok and sms.any_sent:
+        return "SOS alert sent successfully"
+    if email_ok:
+        if sms.attempted:
+            return "Emergency contacts emailed. The text message could not be sent."
+        return "SOS alert sent successfully"
+    if sms.any_sent:
+        return "Emergency contacts texted. The email could not be sent."
+    return "Failed to send SOS alert"
 
 
 # Singleton instance

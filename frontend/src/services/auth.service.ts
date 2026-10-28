@@ -8,6 +8,19 @@ import {
   User,
   AuthTokens,
 } from '../types';
+import { currentLanguage, translate, type StringKey } from '../i18n';
+
+/**
+ * The language, read per call.
+ *
+ * A service is not a component, so there is no hook here -- the same position
+ * `smsFallback` and `dictate` are in. Reading the language inside each call
+ * rather than once at module scope is what makes a switch take effect without
+ * a reload.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate(currentLanguage(), key, values);
+
 
 class AuthService {
   async login(credentials: LoginRequest): Promise<AuthResponse> {
@@ -22,7 +35,7 @@ class AuthService {
       }
 
       if (!data.user || !data.session) {
-        throw new Error('Login failed');
+        throw new Error(tr('err.loginFailed'));
       }
 
       // Get user profile from profiles table
@@ -76,7 +89,7 @@ class AuthService {
       await this.saveAuthData(authResponse);
       return authResponse;
     } catch (error: any) {
-      throw new Error(error.message || 'Login failed');
+      throw new Error(error.message || tr('err.loginFailed'));
     }
   }
 
@@ -101,7 +114,7 @@ class AuthService {
       }
 
       if (!authData.user || !authData.session) {
-        throw new Error('Registration failed');
+        throw new Error(tr('err.registerFailed'));
       }
 
       // Create profile in profiles table (use upsert to handle existing profiles)
@@ -144,7 +157,7 @@ class AuthService {
       await this.saveAuthData(authResponse);
       return authResponse;
     } catch (error: any) {
-      throw new Error(error.message || 'Registration failed');
+      throw new Error(error.message || tr('err.registerFailed'));
     }
   }
 
@@ -298,7 +311,7 @@ class AuthService {
       } = await supabase.auth.refreshSession();
 
       if (error || !session) {
-        throw new Error('Failed to refresh session');
+        throw new Error(tr('err.sessionExpired'));
       }
 
       const tokens: AuthTokens = {

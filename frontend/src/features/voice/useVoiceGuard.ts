@@ -57,6 +57,8 @@ import { supabase } from '../../lib/supabase';
 import { useGuardianStore } from '../guardian/guardianStore';
 import { useLiveMeters } from '../guardian/liveMeters';
 import { matchHotWord } from './hotwords';
+import { currentLanguage, translate } from '../../i18n';
+import type { VoiceBlock } from './blocks';
 import { getRecognizer, onRecognizerEvent } from './recognizer';
 
 /**
@@ -128,7 +130,8 @@ export interface VoiceGuardState {
   phrases: string[];
   error: string | null;
   /** Why it cannot listen, when it cannot. */
-  unavailable: string | null;
+  /** Why the guard cannot listen, as a code the screen translates. */
+  unavailable: VoiceBlock | null;
 }
 
 /**
@@ -155,7 +158,7 @@ export function useVoiceGuard({
   const [heard, setHeard] = useState('');
   const [phrases, setPhrases] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<VoiceBlock | null>(null);
 
   // Loudness is DELIBERATELY NOT React state, and this is the most important
   // line in the file.
@@ -258,27 +261,32 @@ export function useVoiceGuard({
     }
   }, []);
 
-  /** Can this device listen privately? Returns a user-facing reason, or null. */
-  const preflight = useCallback(async (): Promise<string | null> => {
+  /**
+   * Can this device listen privately? Returns the reason it cannot, or null.
+   *
+   * A `VoiceBlock` code rather than the sentence. The words live in the
+   * catalogue and the screen looks them up; `blocks.ts` records why, and it is
+   * not only about translation -- the screen has to be able to tell the
+   * missing-language-pack refusal from the other seven, because that is the one
+   * it can offer to fix.
+   */
+  const preflight = useCallback(async (): Promise<VoiceBlock | null> => {
     if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
-      return 'Voice SOS is only available on Android and iOS.';
+      return 'platform';
     }
     const recognizer = getRecognizer();
     if (!recognizer) {
-      return (
-        'Voice SOS needs the Meridian development build — Expo Go cannot load the ' +
-        'speech recogniser. Shake-to-SOS and the SOS button still work.'
-      );
+      // `voice.blockDevBuild`: the development build is needed, and shake-to-SOS
+      // and the SOS button still work. Naming what still works is the point --
+      // see the test in `privacy.test.ts`.
+      return 'devBuild';
     }
     if (!recognizer.isRecognitionAvailable()) {
-      return 'This phone has no speech recogniser available.';
+      return 'noRecogniser';
     }
     // The refusal, not a downgrade. See the module docstring of `recognizer.ts`.
     if (!recognizer.supportsOnDeviceRecognition()) {
-      return (
-        'This phone cannot recognise speech without sending audio to a server, so ' +
-        'Meridian will not listen. Use shake-to-SOS or the SOS button.'
-      );
+      return 'cloudOnly';
     }
 
     let installed: string[] = [];
@@ -296,13 +304,13 @@ export function useVoiceGuard({
       PREFERRED_LOCALES.find(candidate => installed.includes(candidate)) ??
       (Platform.OS === 'ios' ? 'en-US' : null);
     if (!locale) {
-      return 'No offline language pack is installed. Install one from the Guardian screen.';
+      return 'noLanguagePack';
     }
     localeRef.current = locale;
 
     const permission = await recognizer.requestPermissionsAsync();
     if (!permission.granted) {
-      return 'Microphone access is needed to listen for your phrase.';
+      return 'micDenied';
     }
     return null;
   }, []);
@@ -359,7 +367,7 @@ export function useVoiceGuard({
       // render has not necessarily happened yet.
       phrasesRef.current = list;
       if (list.length === 0) {
-        setUnavailable('Add at least one hot word first — there is nothing to listen for.');
+        setUnavailable('noPhrases');
         setVoiceArmed(false);
         return;
       }
@@ -382,7 +390,7 @@ export function useVoiceGuard({
       } else {
         armedRef.current = false;
         setVoiceArmed(false);
-        setUnavailable('Could not start listening. Another app may be using the microphone.');
+        setUnavailable('micBusy');
       }
     })();
 
@@ -491,9 +499,7 @@ export function useVoiceGuard({
           if (failuresRef.current >= MAX_CONSECUTIVE_FAILURES) {
             stop();
             setVoiceArmed(false);
-            setUnavailable(
-              'Listening stopped — the microphone is not available. Shake-to-SOS still works.',
-            );
+            setUnavailable('micGone');
           }
         }, RESTART_DELAY_MS);
       }),
@@ -509,10 +515,14 @@ export function useVoiceGuard({
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
           stop();
           setVoiceArmed(false);
-          setUnavailable('Microphone permission was withdrawn. Shake-to-SOS still works.');
+          setUnavailable('micRevoked');
           return;
         }
-        setError(`Recogniser problem: ${event.message || event.error}`);
+        setError(
+          translate(currentLanguage(), 'voice.recogniserProblem', {
+            detail: event.message || event.error,
+          }),
+        );
       }),
     ];
 

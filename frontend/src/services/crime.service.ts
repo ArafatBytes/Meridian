@@ -1,5 +1,18 @@
 import { supabase } from '../lib/supabase';
 import apiService from './api.service';
+import { currentLanguage, translate, type StringKey } from '../i18n';
+
+/**
+ * The language, read per call.
+ *
+ * A service is not a component, so there is no hook here -- the same position
+ * `smsFallback` and `dictate` are in. Reading the language inside each call
+ * rather than once at module scope is what makes a switch take effect without
+ * a reload.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate(currentLanguage(), key, values);
+
 
 export interface CrimeReportData {
   category: string;
@@ -87,7 +100,7 @@ class CrimeService {
       } = await supabase.auth.getUser();
 
       if (userError || !user) {
-        throw new Error('User not authenticated');
+        throw new Error(tr('err.notSignedIn'));
       }
 
       // Insert crime report
@@ -128,9 +141,7 @@ class CrimeService {
 
       return data;
     } catch (error: any) {
-      throw new Error(
-        error.message || 'Failed to submit crime report. Please try again.',
-      );
+      throw new Error(error.message || tr('err.reportSubmit'));
     }
   }
 
@@ -148,7 +159,7 @@ class CrimeService {
 
       return data || [];
     } catch (error: any) {
-      throw new Error(error.message || 'Failed to fetch reports');
+      throw new Error(error.message || tr('err.reportsLoad'));
     }
   }
 
@@ -166,7 +177,7 @@ class CrimeService {
 
       return data;
     } catch (error: any) {
-      throw new Error(error.message || 'Failed to fetch report details');
+      throw new Error(error.message || tr('err.reportLoad'));
     }
   }
 
@@ -181,7 +192,7 @@ class CrimeService {
         throw error;
       }
     } catch (error: any) {
-      throw new Error(error.message || 'Failed to delete report');
+      throw new Error(error.message || tr('err.reportDelete'));
     }
   }
 
@@ -211,7 +222,7 @@ class CrimeService {
       if (error) throw error;
       return data === true;
     } catch (error: any) {
-      throw new Error(error.message || 'Failed to withdraw this report');
+      throw new Error(error.message || tr('err.reportWithdraw'));
     }
   }
 
@@ -263,7 +274,7 @@ class CrimeService {
           success: false,
           engine: 'none',
           proposed_category: null,
-          message: response.message || 'Could not analyse this photo.',
+          message: response.message || tr('err.photoAnalyse'),
         };
       }
 

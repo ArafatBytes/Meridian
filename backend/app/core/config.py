@@ -98,7 +98,33 @@ class Settings(BaseSettings):
     # CORS
     ALLOWED_ORIGINS: List[str] = ["http://localhost:3000"]
     
-    # SMS Gateways
+    # ---------------------------------------------------------------- SMS --
+    #
+    # The gateway that actually sends the SOS text, alongside the email. See
+    # `services/sms_service.py` for why it is a Bangladeshi gateway and not
+    # Twilio -- the short version is that GrameenPhone, Robi/Axiata and Teletalk
+    # block unregistered Sender IDs, a registered one needs a paid account, and
+    # a trial account can only text numbers it has verified.
+    #
+    # **With no API key set, SMS is simply off.** Alerts still email every
+    # contact, and the app does not claim anyone was texted. That is the
+    # deliberate default, so a deployment without credentials degrades to
+    # exactly what it did before this existed.
+    SMS_NET_BD_API_KEY: str = ""
+    SMS_NET_BD_API_URL: str = "https://api.sms.net.bd/sendsms"
+    #: Only set this once the provider has **approved** the sender ID. An
+    #: unapproved one is error 413 -- a rejected alert. Empty means non-masking,
+    #: which works from the moment the account exists.
+    SMS_NET_BD_SENDER_ID: str = ""
+    #: Short on purpose. This runs inside the SOS request, so a gateway that
+    #: accepts the connection and then stalls must not hold the alert open. The
+    #: email's timeout is 120s because it may be carrying 25 MB; this is a form
+    #: POST of about 200 bytes.
+    SMS_TIMEOUT_SECONDS: int = 10
+
+    # Unimplemented. These predate `sms_service.py` and are referenced by
+    # nothing; kept only so that an existing .env setting them does not look
+    # like it is doing something. The implemented gateway is SMS_NET_BD_* above.
     CLOUDWAVEBD_API_KEY: str = ""
     CLOUDWAVEBD_SENDER_ID: str = "Meridian"
     CLOUDWAVEBD_API_URL: str = ""

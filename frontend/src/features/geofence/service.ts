@@ -22,7 +22,13 @@
 import * as Location from 'expo-location';
 
 import { riskService } from '../../services/risk.service';
-import { ZONE_REALERT_AFTER_MS, composeZoneAlert, presentZoneAlert } from './alert';
+import type { StringKey } from '../../i18n';
+import {
+  ZONE_REALERT_AFTER_MS,
+  composeZoneAlert,
+  presentZoneAlert,
+  zoneTr,
+} from './alert';
 import { GEOFENCE_TASK } from './task';
 import {
   appendZoneEvent,
@@ -95,15 +101,15 @@ export interface ZonePermissionResult {
   needsSettings: boolean;
 }
 
-const PROBLEMS: Record<Exclude<PermissionStep, 'granted'>, string> = {
-  'no-services':
-    'Location is switched off on this phone. Turn it on, then try again.',
-  'no-foreground':
-    'Meridian needs location access to know when you are near a flagged road.',
-  // The one that cannot be fixed from inside the app on Android 11+.
-  'no-background':
-    'Zone alerts need location access "all the time". Android only offers that in ' +
-    'system settings — open Meridian\'s permissions and choose "Allow all the time".',
+const PROBLEMS: Record<Exclude<PermissionStep, 'granted'>, StringKey> = {
+  'no-services': 'zone.permissionOff',
+  'no-foreground': 'zone.permissionNeeded',
+  // The one that cannot be fixed from inside the app on Android 11+. Its string
+  // quotes the Android setting in English on purpose: "Allow all the time" is
+  // the label the user has to find in the system settings, and translating a
+  // quotation of it would send them looking for words their phone does not
+  // show. The sentence around it is Bangla.
+  'no-background': 'zone.permissionBackground',
 };
 
 /**
@@ -115,14 +121,18 @@ const PROBLEMS: Record<Exclude<PermissionStep, 'granted'>, string> = {
 export async function requestZonePermissions(): Promise<ZonePermissionResult> {
   const enabled = await Location.hasServicesEnabledAsync();
   if (!enabled) {
-    return { step: 'no-services', problem: PROBLEMS['no-services'], needsSettings: true };
+    return {
+      step: 'no-services',
+      problem: zoneTr(PROBLEMS['no-services']),
+      needsSettings: true,
+    };
   }
 
   const foreground = await Location.requestForegroundPermissionsAsync();
   if (!foreground.granted) {
     return {
       step: 'no-foreground',
-      problem: PROBLEMS['no-foreground'],
+      problem: zoneTr(PROBLEMS['no-foreground']),
       needsSettings: !foreground.canAskAgain,
     };
   }
@@ -131,7 +141,7 @@ export async function requestZonePermissions(): Promise<ZonePermissionResult> {
   if (!background.granted) {
     return {
       step: 'no-background',
-      problem: PROBLEMS['no-background'],
+      problem: zoneTr(PROBLEMS['no-background']),
       // Effectively always true on Android 11+: the OS shows no dialog for
       // "Allow all the time" and the request resolves denied immediately.
       needsSettings: true,
@@ -321,7 +331,7 @@ export async function simulateNearestZoneCrossing(): Promise<{
   );
 
   const now = Date.now();
-  const text = composeZoneAlert(nearest);
+  const text = composeZoneAlert(zoneTr, nearest);
   const mayAlert = await claimZoneAlert(nearest.flagId, now, ZONE_REALERT_AFTER_MS);
 
   if (!mayAlert) {

@@ -38,6 +38,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
@@ -50,6 +52,7 @@ export interface FollowMarkerProps {
 
 export const FollowMarker: React.FC<FollowMarkerProps> = ({ coordinate }) => {
   const styles = useStyles(makeStyles);
+  const tr = useT();
 
   // True until the dot has been drawn, then false forever. See the note above.
   const [tracking, setTracking] = useState(true);
@@ -79,7 +82,7 @@ export const FollowMarker: React.FC<FollowMarkerProps> = ({ coordinate }) => {
       anchor={{ x: 0.5, y: 0.5 }}
       flat
       tracksViewChanges={tracking}
-      title="You, on the route"
+      title={tr('nav.youOnRoute')}
       zIndex={20}
     >
       <View onLayout={settle} style={styles.outer}>

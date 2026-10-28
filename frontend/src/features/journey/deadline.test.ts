@@ -26,6 +26,7 @@ import {
   isAwaitingAnswer,
 } from './deadline';
 import { CHECK_IN_ACTION_OK, CHECK_IN_TYPE, isCheckInAnswer } from './checkIn';
+import { bn, en, translate } from '../../i18n';
 
 // A fixed instant so the expected clock times are readable rather than derived.
 // 2026-10-15T14:00:00 local.
@@ -92,7 +93,12 @@ describe('DEADLINE_CHOICES', () => {
   it('fits four across a phone', () => {
     expect(DEADLINE_CHOICES).toHaveLength(4);
     for (const choice of DEADLINE_CHOICES) {
-      expect(choice.label.length).toBeLessThanOrEqual(10);
+      // Measured on the drawn text, not the key. The row's constraint is
+      // physical -- four chips across a phone -- so it has to hold in every
+      // language the chips can be drawn in, which is what the loop now checks.
+      for (const language of ['en', 'bn'] as const) {
+        expect(translate(language, choice.label).length).toBeLessThanOrEqual(10);
+      }
     }
   });
 });
@@ -186,14 +192,18 @@ describe('MapScreen wires the clock the way JG2 requires', () => {
     // question with one way to answer it is one permission dialog away from
     // being unanswerable.
     expect(mapScreen).toContain('journey.checkIn()');
-    expect(mapScreen).toContain('Are you there yet?');
+    // Through the catalogue since B20's second slice: the card must still ask
+    // the question, and the catalogue must still phrase it as a question.
+    expect(mapScreen).toContain("'mapUi.areYouThere'");
+    expect(en['mapUi.areYouThere']).toBe('Are you there yet?');
   });
 
   it('shows the deadline on the card, not a countdown', () => {
     // An instant stays true while nobody is looking; a duration does not, and
     // nothing in this app is maintaining one.
     expect(mapScreen).toContain('startedAtLabel(journey.journey.deadline_at)');
-    expect(mapScreen).toContain('check in by ');
+    expect(mapScreen).toContain("tr('mapUi.journeyCheckBy'");
+    expect(en['mapUi.journeyCheckBy']).toContain('check in by ');
   });
 });
 
@@ -239,13 +249,20 @@ describe('answering twice is not a failure', () => {
     // journey will not be here if the app restarts", which said the opposite of
     // the truth when it was appended to a check-in failure on a journey that
     // was recorded and running.
-    const notice = mapScreen.slice(
-      mapScreen.indexOf("title: 'Check-in not sent'"),
-      mapScreen.indexOf("title: 'Check-in not sent'") + 400,
-    );
-    expect(notice).not.toContain('will not be here if the app restarts');
-    expect(notice).not.toContain('Directions will still work');
-    expect(notice).toContain('still');
+    //
+    // This used to slice the screen's source around the literal title, because
+    // that is where the sentence lived. B20's second slice moved it into the
+    // catalogue, which is a better place to read it from: the assertion is
+    // about the words, and it can now be made in both languages at once.
+    for (const language of ['en', 'bn'] as const) {
+      const notice = translate(language, 'mapUi.checkInNotSentDetail');
+      expect(notice).not.toContain('will not be here if the app restarts');
+      expect(notice).not.toContain('Directions will still work');
+    }
+    // And it has to say the journey survived, which is the whole point of
+    // having separate copy. The Bangla says so with its own word for it.
+    expect(en['mapUi.checkInNotSentDetail']).toContain('still running');
+    expect(bn['mapUi.checkInNotSentDetail']).toContain('চলছে');
   });
 
   it('keeps every title with the body it was written for', () => {
@@ -253,8 +270,8 @@ describe('answering twice is not a failure', () => {
     // first place, so the title travels in the state with the message.
     expect(mapScreen).toContain('journeyNotice?.title');
     expect(mapScreen).toContain('journeyNotice?.message');
-    expect(mapScreen).toContain("title: 'Journey not recorded'");
-    expect(mapScreen).toContain("title: 'Check-in not sent'");
+    expect(mapScreen).toContain("tr('mapUi.journeyNotRecorded')");
+    expect(mapScreen).toContain("tr('mapUi.checkInNotSent')");
   });
 });
 

@@ -23,6 +23,8 @@
 import fs from 'fs';
 import path from 'path';
 
+import { en } from '../../i18n';
+
 const HERE = __dirname;
 const SRC = path.join(HERE, '..', '..');
 
@@ -392,7 +394,12 @@ describe('the banner says only what the data supports', () => {
     // them, which is the empty stretch in the middle.
     const parts = banner.split("phase === 'off-route'");
     const offRoute = parts[parts.length - 1];
-    expect(offRoute).toContain('left on the route you chose');
+    // The sentence is in the catalogue since B20's second slice, so this pins
+    // the link and the words: the banner must reach for that key, and the key
+    // must still say the distance is on the route the user picked rather than
+    // on one being recalculated.
+    expect(offRoute).toContain("tr('navBanner.leftOnChosen'");
+    expect(en['navBanner.leftOnChosen']).toContain('left on the route you chose');
     // "Recalculating..." before the button is pressed would be a lie.
     const beforeButton = offRoute.split('onPress={onRecalculate}')[0];
     expect(beforeButton.toLowerCase()).not.toContain('recalculating');

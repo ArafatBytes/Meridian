@@ -62,6 +62,8 @@ import {
   describeCadence,
   type StateLabel,
 } from './agentCatalogue';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { en, useT, type StringKey, type Translator } from '../../i18n';
 
 type Navigation = NativeStackNavigationProp<ProfileStackParamList, 'SystemStatus'>;
 
@@ -76,36 +78,28 @@ interface Props {
  * 80% fine, when the one that is down might be the one putting warnings on the
  * map. The worst state is what a user needs to act on.
  */
-function summarise(fleet: FleetStatus): { text: string; tone: StateLabel['tone']; icon: string } {
+function summarise(
+  tr: Translator,
+  fleet: FleetStatus,
+): { text: string; tone: StateLabel['tone']; icon: string } {
   if (fleet.mode === 'replay') {
-    return {
-      text: 'Running in offline demo mode. Nothing is being fetched live, and the map is showing a saved snapshot.',
-      tone: 'idle',
-      icon: 'archive-outline',
-    };
+    return { text: tr('status.replay'), tone: 'idle', icon: 'archive-outline' };
   }
   if (fleet.agents.length === 0) {
-    return { text: 'No parts reported in.', tone: 'idle', icon: 'help-circle-outline' };
+    return { text: tr('status.nobodyReported'), tone: 'idle', icon: 'help-circle-outline' };
   }
   if (fleet.agents.some((agent) => agent.state === 'problem')) {
-    return {
-      text: 'Something is not working. The parts marked below are affected.',
-      tone: 'bad',
-      icon: 'alert-circle',
-    };
+    return { text: tr('status.problem'), tone: 'bad', icon: 'alert-circle' };
   }
   if (fleet.agents.some((agent) => agent.state === 'late')) {
-    return {
-      text: 'Everything is running, but some parts are behind schedule. What you see may be a little out of date.',
-      tone: 'warn',
-      icon: 'time-outline',
-    };
+    return { text: tr('status.late'), tone: 'warn', icon: 'time-outline' };
   }
-  return { text: 'Everything is working and up to date.', tone: 'ok', icon: 'checkmark-circle' };
+  return { text: tr('status.allWell'), tone: 'ok', icon: 'checkmark-circle' };
 }
 
 const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
 
@@ -140,7 +134,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
   const toneFill = (tone: StateLabel['tone']): string =>
     tone === 'ok' ? t.okSoft : tone === 'warn' ? t.warnSoft : tone === 'bad' ? t.dangerSoft : t.fillSoft;
 
-  const summary = fleet ? summarise(fleet) : null;
+  const summary = fleet ? summarise(tr, fleet) : null;
 
   return (
     <View style={styles.container}>
@@ -148,10 +142,15 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
           translucent over — see theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>System status</Text>
+        <Text style={styles.headerTitle}>{tr('status.title')}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -167,24 +166,18 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
           />
         }
       >
-        <Text style={styles.intro}>
-          Meridian runs several background parts that keep your map current. This page says whether
-          each one is working, so you are never guessing whether a quiet map means a quiet city.
-        </Text>
+        <Text style={styles.intro}>{tr('status.intro')}</Text>
 
         {loading ? (
           <View style={styles.centred}>
-            <ActivityIndicator size="small" color={t.brand} />
+            <ActivityIndicator size="small" color={t.brandInk} />
           </View>
         ) : null}
 
         {failed ? (
           <View style={[styles.banner, { backgroundColor: toneFill('bad') }]}>
-            <Ionicons name="cloud-offline-outline" size={20} color={t.danger} />
-            <Text style={styles.bannerText}>
-              Could not reach Meridian to check. This says nothing about whether the background
-              parts are working — only that we could not ask. Pull down to try again.
-            </Text>
+            <Ionicons name="cloud-offline-outline" size={20} color={t.dangerInk} />
+            <Text style={styles.bannerText}>{tr('status.unreachable')}</Text>
           </View>
         ) : null}
 
@@ -201,7 +194,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
 
         {fleet && fleet.mode === 'live' && fleet.agents.length > 0 ? (
           <>
-            <Text style={styles.sectionTitle}>The parts</Text>
+            <Text style={styles.sectionTitle}>{tr('status.theParts')}</Text>
             {fleet.agents.map((agent) => {
               const described = describeAgent(agent.agent);
               // `?? unknown` is not defensive noise. The server owns this
@@ -211,22 +204,30 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
               // card. `test_the_fleet_state_vocabulary_matches_the_client` is
               // what stops it reaching a release; this is what it does meanwhile.
               const label = STATE_LABELS[agent.state] ?? STATE_LABELS.unknown;
-              const cadence = describeCadence(agent.cadenceSeconds);
+              const cadence = describeCadence(tr, agent.cadenceSeconds);
               const unhealthy = agent.state === 'problem' || agent.state === 'late';
               return (
                 <View key={agent.agent} style={styles.card}>
                   <View style={styles.cardHead}>
-                    <Text style={styles.cardTitle}>{described.title}</Text>
+                    {/* An unknown agent's title is its own key, tidied, so it
+                        is not a catalogue key and must not go through `tr`. */}
+                    <Text style={styles.cardTitle}>
+                      {described.title in en
+                        ? tr(described.title as StringKey)
+                        : described.title}
+                    </Text>
                     <View style={[styles.pill, { backgroundColor: toneFill(label.tone) }]}>
                       <Text style={[styles.pillText, { color: toneColour(label.tone) }]}>
-                        {label.text}
+                        {tr(label.text)}
                       </Text>
                     </View>
                   </View>
 
                   <Text style={styles.cardMeta}>
-                    Last ran {describeAge(agent.secondsSinceLastRun)}
-                    {cadence ? ` · runs ${cadence}` : ''}
+                    {tr('status.lastRan', {
+                      age: describeAge(tr, agent.secondsSinceLastRun),
+                    })}
+                    {cadence ? tr('status.runsEvery', { cadence }) : ''}
                   </Text>
 
                   <Text style={styles.cardBlurb}>{described.blurb}</Text>
@@ -236,7 +237,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
                       user sees — `expiry_sweep` is the real case. */}
                   {unhealthy && !described.affectsWhatYouSee ? (
                     <View style={styles.note}>
-                      <Ionicons name="information-circle-outline" size={16} color={t.info} />
+                      <Ionicons name="information-circle-outline" size={16} color={t.infoInk} />
                       <Text style={styles.noteText}>
                         Nothing on your map is wrong because of this. It is our housekeeping to fix.
                       </Text>
@@ -245,7 +246,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
 
                   {unhealthy && described.affectsWhatYouSee ? (
                     <View style={styles.note}>
-                      <Ionicons name="alert-circle-outline" size={16} color={t.warn} />
+                      <Ionicons name="alert-circle-outline" size={16} color={t.warnInk} />
                       <Text style={styles.noteText}>
                         While this is behind, treat what you see here as possibly incomplete — and
                         keep using your own judgement about where you are going.

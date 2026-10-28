@@ -127,6 +127,49 @@ export interface Palette {
   warnSoft: string;
   dangerSoft: string;
 
+  // ---- Ink -----------------------------------------------------------
+  /**
+   * The same meanings as the block above, but **as text and icons on a light
+   * ground**. B19.
+   *
+   * These exist because a colour chosen to be legible as a 40 px fill is not
+   * the colour that is legible as 13 px type, and light mode was using one
+   * token for both. Measured against `bg` by `theme/contrast.ts`:
+   *
+   * | as text  | was    | ratio | now    | ratio |
+   * |----------|--------|-------|--------|-------|
+   * | `brand`  | 0EA5E9 | 2.62  | 0369A1 | 5.62  |
+   * | `accent` | FB7185 | 2.55  | BE123C | 5.95  |
+   * | `ok`     | 059669 | 3.57  | 047857 | 5.00  |
+   * | `warn`   | D97706 | 3.02  | 92400E | 6.71  |
+   * | `danger` | DC2626 | 4.57  | B91C1C | 6.12  |
+   * | `info`   | 0284C7 | 3.88  | 0369A1 | 5.62  |
+   *
+   * WCAG AA wants 4.5:1 for body text. Four of those six were under 4:1, which
+   * is the band where a colour is visible but not *readable* — and the places
+   * they appear are severity labels, warning notes and retry affordances. The
+   * one that failed hardest, `warn` at 3.02, was carrying the line on the SOS
+   * outcome sheet that tells a person their alert reached nobody.
+   *
+   * **In dark mode every ink is identical to its fill token**, because the
+   * bright-on-navy direction already measures 6.63–11.79. Fixing a light-mode
+   * problem by moving the dark palette would be a regression dressed as a fix,
+   * so the tokens exist in both and only one side moves.
+   *
+   * The rule, so the next person need not re-derive it: **a fill or a border
+   * takes `warn`; a glyph or a string takes `warnInk`.** The one exception is
+   * text drawn over a *dark* ground in light mode — a camera preview, a photo
+   * scrim — where the bright token is still correct, because the ink is darker
+   * and the ground is not light. `contrast.test.ts` pins the pairings that
+   * actually occur rather than every combination of tokens.
+   */
+  brandInk: string;
+  accentInk: string;
+  okInk: string;
+  warnInk: string;
+  dangerInk: string;
+  infoInk: string;
+
   // ---- Elevation ------------------------------------------------------
   shadow: string;
   /** Blur tint for `expo-blur`, which needs to know the mode. */
@@ -143,7 +186,15 @@ export const light: Palette = {
   mode: 'light',
 
   auroraStops: ['#22D3EE', '#0EA5E9', '#2563EB'],
-  brand: '#0EA5E9',
+  // Deepened one step from `#0EA5E9` (B19). This token is now a *fill* — every
+  // place it was a glyph or a string moved to `brandInk` — and as a fill its
+  // contrast requirement is the label sitting on top of it. `onBrand` is white,
+  // and white on `#0EA5E9` measured **2.77**, which fails AA at every text
+  // size, large included: the primary button in light mode had an unreadable
+  // label. `#027CBB` takes that to **4.56** and is still recognisably the sky
+  // blue this palette is built around. The gradient stops are untouched, so the
+  // brand itself did not move — only the one solid fill cut from it.
+  brand: '#027CBB',
   brandSoft: '#E0F2FE',
   brandStrong: '#0369A1',
   accent: '#FB7185',
@@ -159,7 +210,13 @@ export const light: Palette = {
 
   text: '#0F172A',
   textSoft: '#475569',
-  textFaint: '#94A3B8',
+  // `#94A3B8` measured **2.43** against `bg` — the worst number in the light
+  // palette, on the token carrying 46 pieces of secondary type: timestamps,
+  // units, placeholders, the "Not recorded" state on the SOS outcome sheet.
+  // `#5A6B82` is **5.15**, and stays clearly fainter than `textSoft` at 7.17,
+  // so the ramp still has three distinguishable steps — which is the only
+  // reason this token exists at all.
+  textFaint: '#5A6B82',
   onBrand: '#FFFFFF',
 
   line: 'rgba(15, 23, 42, 0.10)',
@@ -177,6 +234,15 @@ export const light: Palette = {
   okSoft: '#D1FAE5',
   warnSoft: '#FEF3C7',
   dangerSoft: '#FEE2E2',
+
+  // Darker than their fills, because they are read rather than seen. The table
+  // is on `Palette.brandInk`.
+  brandInk: '#0369A1',
+  accentInk: '#BE123C',
+  okInk: '#047857',
+  warnInk: '#92400E',
+  dangerInk: '#B91C1C',
+  infoInk: '#0369A1',
 
   shadow: 'rgba(15, 23, 42, 0.14)',
   blurTint: 'light',
@@ -210,8 +276,26 @@ export const dark: Palette = {
   scrim: 'rgba(2, 6, 14, 0.66)',
 
   text: '#F1F5F9',
-  textSoft: '#94A3B8',
-  textFaint: '#64748B',
+  // Lightened from `#94A3B8`, to keep the ramp three steps wide after
+  // `textFaint` moved. See the note below.
+  textSoft: '#AEBAC9',
+  /**
+   * Lightened from `#64748B` (B19).
+   *
+   * Dark mode was the half of the app that passed — with one exception, and it
+   * took flattening the translucent tokens to see it. The deepest ground in the
+   * app is a field well inside a raised card: `fillSoft` is
+   * `rgba(148, 163, 184, 0.13)` composited over `surfaceRaised`, which resolves
+   * to about `#272F44`. Against that, `#64748B` measured **2.93** and the first
+   * replacement tried, `#78889F`, still only reached **3.61**. A placeholder in
+   * a form field was the least readable text in either palette.
+   *
+   * `#8A9BB0` is **4.59** on that ground and 6.93 on `bg`. Lifting it that far
+   * pushed it within 0.49 of `textSoft`, which would have fixed the number and
+   * flattened the hierarchy the token exists to express — so `textSoft` moved
+   * up too, and the dark ramp now reads 17.97 / 10.00 / 6.93 against `bg`.
+   */
+  textFaint: '#8A9BB0',
   onBrand: '#04121F',
 
   line: 'rgba(148, 163, 184, 0.18)',
@@ -231,6 +315,19 @@ export const dark: Palette = {
   okSoft: 'rgba(52, 211, 153, 0.16)',
   warnSoft: 'rgba(251, 191, 36, 0.16)',
   dangerSoft: 'rgba(251, 113, 133, 0.16)',
+
+  // Identical to the fills above, on purpose. Bright-on-navy already measures
+  // 6.63–11.79, so there is nothing to correct here — and the tokens must exist
+  // in this palette regardless, or every `t.warnInk` in the app would be
+  // `undefined` in dark mode. React Native ignores an undefined colour silently
+  // rather than erroring, which is exactly the failure `theme.test.ts` was
+  // written to catch.
+  brandInk: '#38BDF8',
+  accentInk: '#FDA4AF',
+  okInk: '#34D399',
+  warnInk: '#FBBF24',
+  dangerInk: '#FB7185',
+  infoInk: '#38BDF8',
 
   shadow: 'rgba(0, 0, 0, 0.55)',
   blurTint: 'dark',

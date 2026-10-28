@@ -139,7 +139,7 @@ describe('MapScreen wires the journey in the order JG1 requires', () => {
     // unrelated failures and a single hardcoded title is how the wrong copy got
     // shown -- so the check is now the two halves: the message exists, and the
     // dialog that renders it is ours.
-    expect(mapScreen).toContain("title: 'Journey not recorded'");
+    expect(mapScreen).toContain("tr('mapUi.journeyNotRecorded')");
     const dialog = mapScreen.indexOf('<Dialog');
     expect(dialog).toBeGreaterThan(-1);
     expect(mapScreen.slice(dialog, mapScreen.indexOf('/>', dialog))).toContain(
@@ -149,7 +149,10 @@ describe('MapScreen wires the journey in the order JG1 requires', () => {
     // has half a dozen legitimate `Alert.alert` calls for routing and location
     // errors, and whether those should also be Dialogs is a separate question
     // this test has no business answering.
-    for (const raise of ["title: 'Journey not recorded'", "title: 'Check-in not sent'"]) {
+    for (const raise of [
+      "tr('mapUi.journeyNotRecorded')",
+      "tr('mapUi.checkInNotSent')",
+    ]) {
       const at = mapScreen.indexOf(raise);
       expect(at).toBeGreaterThan(-1);
       expect(mapScreen.slice(at - 400, at)).not.toContain('Alert.alert');

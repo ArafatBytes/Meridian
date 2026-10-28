@@ -16,6 +16,7 @@ import {
   normalise,
   phraseWasSaid,
 } from './hotwords';
+import { translate, type StringKey } from '../../i18n';
 
 describe('normalise', () => {
   it('lowercases, strips punctuation and collapses whitespace', () => {
@@ -142,14 +143,24 @@ describe('matchHotWord', () => {
   });
 });
 
+/**
+ * The real English catalogue, not a stub.
+ *
+ * Every expectation below is the one that was here before the messages moved
+ * into the catalogue, which is the assertion that matters: the validation now
+ * looks its reasons up, and in English it gives the same reasons it always did.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate('en', key, values);
+
 describe('hotWordProblem', () => {
   it('accepts a sensible phrase', () => {
-    expect(hotWordProblem('help me')).toBeNull();
-    expect(hotWordProblem('বাঁচাও')).toBeNull();
+    expect(hotWordProblem(tr, 'help me')).toBeNull();
+    expect(hotWordProblem(tr, 'বাঁচাও')).toBeNull();
   });
 
   it('rejects an empty phrase', () => {
-    expect(hotWordProblem('   ')).toMatch(/Enter a word/);
+    expect(hotWordProblem(tr, '   ')).toMatch(/Enter a word/);
   });
 
   /**
@@ -161,22 +172,22 @@ describe('hotWordProblem', () => {
    * street. A three-letter trigger fires on traffic.
    */
   it('rejects a phrase too short to be safe', () => {
-    const problem = hotWordProblem('sos');
+    const problem = hotWordProblem(tr, 'sos');
     expect(problem).toMatch(new RegExp(String(MIN_PHRASE_LENGTH)));
     expect(problem).toMatch(/noise/);
   });
 
   it('accepts a phrase exactly at the minimum', () => {
-    expect(hotWordProblem('help')).toBeNull();
+    expect(hotWordProblem(tr, 'help')).toBeNull();
   });
 
   it('rejects a whole sentence', () => {
-    const problem = hotWordProblem('x'.repeat(MAX_PHRASE_LENGTH + 1));
+    const problem = hotWordProblem(tr, 'x'.repeat(MAX_PHRASE_LENGTH + 1));
     expect(problem).toMatch(/Too long/);
   });
 
   it('rejects a duplicate, ignoring case and punctuation', () => {
-    expect(hotWordProblem('Help me!', ['help me'])).toMatch(/already have/);
+    expect(hotWordProblem(tr, 'Help me!', ['help me'])).toMatch(/already have/);
   });
 
   /**
@@ -189,12 +200,12 @@ describe('hotWordProblem', () => {
    * would leave them believing they had configured something they had not.
    */
   it('rejects a phrase that an existing one would shadow', () => {
-    const problem = hotWordProblem('help me now', ['help']);
+    const problem = hotWordProblem(tr, 'help me now', ['help']);
     expect(problem).toMatch(/"help"/);
     expect(problem).toMatch(/never be used/);
   });
 
   it('allows a phrase that merely shares a word with an existing one', () => {
-    expect(hotWordProblem('help me', ['save me'])).toBeNull();
+    expect(hotWordProblem(tr, 'help me', ['save me'])).toBeNull();
   });
 });

@@ -17,10 +17,14 @@ import type { AgentState } from '../../services/agents.service';
  * "this being broken is our problem, not yours".
  */
 
+import { spelledAge } from '../../i18n/duration';
+import type { StringKey } from '../../i18n/strings';
+import type { Translator } from '../../i18n/useT';
+
 export interface AgentDescription {
-  title: string;
+  title: StringKey | string;
   /** One sentence, present tense, about what the user gets from it. */
-  blurb: string;
+  blurb: StringKey;
   /**
    * Does a failure here change what the user sees or receives?
    *
@@ -33,36 +37,32 @@ export interface AgentDescription {
 
 export const AGENT_CATALOGUE: Readonly<Record<string, AgentDescription>> = {
   live_risk: {
-    title: "Today's news",
-    blurb:
-      'Reads Dhaka news sites and puts incidents reported today onto your map as zone warnings.',
+    title: 'agent.news_today',
+    blurb: 'agent.news_todayBlurb',
     affectsWhatYouSee: true,
   },
   scheduled_risk: {
-    title: "Tomorrow's map",
-    blurb:
-      'Finds processions, strikes and roadworks announced for a future date, so the warning is on your map before the day arrives.',
+    title: 'agent.scheduled',
+    blurb: 'agent.scheduledBlurb',
     affectsWhatYouSee: true,
   },
   report_corroboration: {
-    title: 'Community reports',
-    blurb:
-      'Groups reports from different people about the same place, so two independent accounts count for more than one.',
+    title: 'agent.community',
+    blurb: 'agent.communityBlurb',
     affectsWhatYouSee: true,
   },
   alert_dispatch: {
-    title: 'Zone alerts to your phone',
-    blurb: 'Sends the notification when you are approaching an area that has a live warning.',
+    title: 'agent.zoneAlerts',
+    blurb: 'agent.zoneAlertsBlurb',
     affectsWhatYouSee: true,
   },
   expiry_sweep: {
-    title: 'Tidying up finished warnings',
-    blurb:
-      'Files away warnings whose time has passed. Your map already stops showing them on its own, so nothing is out of date while this is behind.',
+    title: 'agent.expirySweep',
+    blurb: 'agent.expirySweepBlurb',
     affectsWhatYouSee: false,
   },
   journey_watch: {
-    title: 'Watching your journeys',
+    title: 'agent.journeyWatch',
     // Written from `agents/journey_watch.py`, and `affectsWhatYouSee` is `true`
     // for a reason worth stating: this is the only agent whose failure is
     // silent *by design*. Nothing on the map changes, no error is shown, and
@@ -70,8 +70,7 @@ export const AGENT_CATALOGUE: Readonly<Record<string, AgentDescription>> = {
     // asks is asked by this sweep and nothing else. A person who picked a
     // guardian believes somebody is watching, and while this is down, nobody
     // is. That is the single most important red card on this screen.
-    blurb:
-      'Asks if you are okay when a journey deadline passes, and emails the person you chose if you do not answer. While this is down, nothing asks and nobody is told.',
+    blurb: 'agent.journeyWatchBlurb',
     affectsWhatYouSee: true,
   },
 };
@@ -94,17 +93,20 @@ export function describeAgent(key: string): AgentDescription {
     return known;
   }
   return {
+    // The key itself, tidied. Not translated, because it is an identifier the
+    // server invented and this build has never heard of -- inventing a Bangla
+    // name for it would be inventing a claim about what it does.
     title: key
       .split('_')
       .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
       .join(' '),
-    blurb: 'A newer part of the system. This version of the app has no description for it yet.',
+    blurb: 'agent.unknownBlurb',
     affectsWhatYouSee: false,
   };
 }
 
 export interface StateLabel {
-  text: string;
+  text: StringKey;
   /** `ok` | `warn` | `bad` | `idle` — the screen maps these onto theme colours. */
   tone: 'ok' | 'warn' | 'bad' | 'idle';
 }
@@ -117,11 +119,11 @@ export interface StateLabel {
  * be undone here by collapsing amber into green to make the page look calm.
  */
 export const STATE_LABELS: Readonly<Record<AgentState, StateLabel>> = {
-  working: { text: 'Working', tone: 'ok' },
-  late: { text: 'Running behind', tone: 'warn' },
-  problem: { text: 'Not working', tone: 'bad' },
-  never_run: { text: 'Not started yet', tone: 'idle' },
-  unknown: { text: 'Unknown', tone: 'idle' },
+  working: { text: 'agentState.working', tone: 'ok' },
+  late: { text: 'agentState.late', tone: 'warn' },
+  problem: { text: 'agentState.problem', tone: 'bad' },
+  never_run: { text: 'agentState.never_run', tone: 'idle' },
+  unknown: { text: 'agentState.unknown', tone: 'idle' },
 };
 
 /**
@@ -132,38 +134,27 @@ export const STATE_LABELS: Readonly<Record<AgentState, StateLabel>> = {
  * out would otherwise report a fresh run as twenty minutes old, or produce a
  * negative age and render "in 20 minutes".
  */
-export function describeAge(seconds: number | null): string {
-  if (seconds === null) {
-    return 'never run';
-  }
-  const safe = Math.max(0, Math.round(seconds));
-  if (safe < 60) {
-    return 'just now';
-  }
-  const minutes = Math.round(safe / 60);
-  if (minutes < 60) {
-    return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-  }
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) {
-    return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-  }
-  const days = Math.round(hours / 24);
-  return `${days} day${days === 1 ? '' : 's'} ago`;
+export function describeAge(tr: Translator, seconds: number | null): string {
+  // The arithmetic moved to `i18n/duration.ts`, where the flag sheet and the
+  // navigation banner share it. It kept taking seconds rather than a date for
+  // the reason above: the handset clock must not enter the calculation.
+  return spelledAge(tr, seconds);
 }
 
 /** "every 15 minutes", for the line under the age. */
-export function describeCadence(seconds: number | null): string | null {
+export function describeCadence(tr: Translator, seconds: number | null): string | null {
   if (seconds === null || seconds <= 0) {
     return null;
   }
   if (seconds < 3600) {
     const minutes = Math.round(seconds / 60);
-    return minutes <= 1 ? 'every minute' : `every ${minutes} minutes`;
+    return minutes <= 1
+      ? tr('cadence.everyMinute')
+      : tr('cadence.everyMinutes', { count: minutes });
   }
   if (seconds < 86400) {
     const hours = Math.round(seconds / 3600);
-    return hours <= 1 ? 'every hour' : `every ${hours} hours`;
+    return hours <= 1 ? tr('cadence.everyHour') : tr('cadence.everyHours', { count: hours });
   }
-  return 'once a day';
+  return tr('cadence.daily');
 }

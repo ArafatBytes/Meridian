@@ -69,6 +69,7 @@ import {
   Pressable3D,
   ThemeChoice,
 } from '../../components/motion';
+import { LanguageChoice, useT } from '../../i18n';
 import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
 import { useAuthStore } from '../../store';
 import { ProfileStackParamList } from '../../types';
@@ -98,6 +99,8 @@ type MenuItem = {
 
 const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g, type, space, radius } = useTheme();
+  // The palette is `t` here, so the translator is `tr`. See `i18n/useT.ts`.
+  const tr = useT();
   const { user, logout } = useAuthStore();
   const insets = useSafeAreaInsets();
 
@@ -105,28 +108,25 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleLogout = () => {
     dialog.show({
-      title: 'Sign out?',
+      title: tr('profile.signOutTitle'),
       // Says what it costs, which "Are you sure?" does not. The journey part
       // matters: somebody with a guardian watching a trip should know that
       // signing out is not the way to end it.
-      message:
-        'You will need your email and password to get back in. Any journey you '
-        + 'are on keeps running.',
+      message: tr('profile.signOutMessage'),
       tone: 'warn',
       icon: 'log-out-outline',
       actions: [
-        { label: 'Stay signed in' },
+        { label: tr('profile.signOutStay') },
         {
-          label: 'Sign out',
+          label: tr('profile.signOutGo'),
           primary: true,
           onPress: async () => {
             try {
               await logout();
             } catch {
               dialog.show({
-                title: 'Could not sign out',
-                message:
-                  'The server did not answer. Check your connection and try again.',
+                title: tr('profile.signOutFailed'),
+                message: tr('profile.signOutFailedDetail'),
                 tone: 'danger',
                 icon: 'cloud-offline',
               });
@@ -140,14 +140,14 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   const account: MenuItem[] = [
     {
       icon: 'person-outline',
-      title: 'Edit profile',
-      hint: 'Name, phone, photo',
+      title: tr('profile.editProfile'),
+      hint: tr('profile.editProfileHint'),
       onPress: () => navigation.navigate('EditProfile'),
     },
     {
       icon: 'call-outline',
-      title: 'Emergency contacts',
-      hint: 'Who an SOS reaches',
+      title: tr('profile.contacts'),
+      hint: tr('profile.contactsHint'),
       onPress: () => navigation.navigate('EmergencyContacts'),
     },
   ];
@@ -158,20 +158,20 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
       // First in the section because it is the one a user actually needs to
       // visit — the other switches are useless until these are armed.
       icon: 'shield-checkmark-outline',
-      title: 'Guardian',
-      hint: 'Automatic SOS and zone alerts',
+      title: tr('profile.guardian'),
+      hint: tr('profile.guardianHint'),
       onPress: () => navigation.navigate('Guardian'),
     },
     {
       icon: 'mic-outline',
-      title: 'SOS hot words',
-      hint: 'Phrases that trigger an SOS',
+      title: tr('profile.hotWords'),
+      hint: tr('profile.hotWordsHint'),
       onPress: () => navigation.navigate('SOSHotWords'),
     },
     {
       icon: 'document-text-outline',
-      title: 'SOS history',
-      hint: 'Every alert you have sent',
+      title: tr('profile.history'),
+      hint: tr('profile.historyHint'),
       onPress: () => navigation.navigate('SOSHistory'),
     },
     {
@@ -182,8 +182,8 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
       // works, and the delivery diagnosis is the only place that reports the
       // nine ways push can fail, three of which fail silently.
       icon: 'notifications-outline',
-      title: 'Alerts',
-      hint: 'What to be told about, and whether it is working',
+      title: tr('profile.alerts'),
+      hint: tr('profile.alertsHint'),
       onPress: () => navigation.navigate('AlertPreferences'),
     },
     {
@@ -195,8 +195,8 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
       // that order: everything above is something you arm, and this is the row
       // you look for when you suspect one of them is not working.
       icon: 'pulse-outline',
-      title: 'System status',
-      hint: 'Is your map up to date',
+      title: tr('profile.status'),
+      hint: tr('profile.statusHint'),
       onPress: () => navigation.navigate('SystemStatus'),
     },
   ];
@@ -249,44 +249,64 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
                 { color: t.onBrand, marginTop: space.md },
               ]}
             >
-              {user?.name ?? 'Your profile'}
+              {user?.name ?? tr('profile.noName')}
             </Text>
             <Text style={[type.small, onGradient, styles.centred, styles.sub]}>
               {user?.email}
             </Text>
             <Text style={[type.small, onGradient, styles.centred, styles.sub]}>
-              {user?.phone || 'No phone number'}
+              {user?.phone || tr('profile.noPhone')}
             </Text>
           </Reveal>
         </Grad>
 
         <View style={{ padding: space.lg }}>
-          <Section index={2} title="Account" items={account} />
-          <Section index={3} title="Safety" items={safety} />
+          <Section index={2} title={tr('profile.sectionAccount')} items={account} />
+          <Section index={3} title={tr('profile.sectionSafety')} items={safety} />
 
-          {/* Appearance. The three-state control, not the two-state toggle: this
-              is where a preference belongs, and it is the only control that can
-              get the user back to "follow my phone". */}
+          {/* Appearance. The three-state controls, not two-state toggles: this
+              is where a preference belongs, and they are the only controls that
+              can get the user back to "follow my phone".
+
+              Language sits in this pane rather than in a section of its own.
+              Both of these are presentation preferences set once and forgotten,
+              and a third glass pane holding one segmented control would make
+              the screen longer without making anything easier to find. */}
           <Reveal index={4} style={{ marginTop: space.xl }}>
             <Text style={[type.overline, styles.overline, { color: t.textFaint }]}>
-              Appearance
+              {tr('profile.appearance')}
             </Text>
             <Glass padding={space.lg} radius={radius.card} style={{ marginTop: space.sm }}>
-              <Text style={[type.bodyStrong, { color: t.text }]}>Theme</Text>
+              <Text style={[type.bodyStrong, { color: t.text }]}>{tr('profile.theme')}</Text>
               <Text style={[type.caption, { color: t.textSoft, marginBottom: space.md }]}>
-                System follows your phone's light and dark setting.
+                {tr('profile.themeHint')}
               </Text>
               <ThemeChoice />
+
+              {/* B20. The caption used to warn that only the emergency screens
+                  were translated, because only they were. The second slice
+                  covers the screens a user actually moves through, so the
+                  caption now describes the control instead of apologising for
+                  it -- see `strings.ts` for what is still outstanding. */}
+              <Text
+                style={[type.bodyStrong, { color: t.text, marginTop: space.xl }]}
+              >
+                {tr('profile.language')}
+              </Text>
+              <Text style={[type.caption, { color: t.textSoft, marginBottom: space.md }]}>
+                {tr('profile.languageHint')}
+              </Text>
+              <LanguageChoice />
             </Glass>
           </Reveal>
 
           <Reveal index={5} style={{ marginTop: space.xl }}>
-            <Pressable3D onPress={handleLogout} tilt={3} accessibilityLabel="Log out">
+            <Pressable3D onPress={handleLogout} tilt={3} accessibilityLabel={tr('profile.logout')}>
               <Glass padding={space.md} radius={radius.md}>
                 <View style={styles.logoutRow}>
-                  <Ionicons name="log-out-outline" size={20} color={t.danger} />
-                  <Text style={[type.bodyStrong, { color: t.danger, marginLeft: space.sm }]}>
-                    Log out
+                  <Ionicons name="log-out-outline" size={20} color={t.dangerInk} />
+                  <Text style={[type.bodyStrong, { color: t.dangerInk, marginLeft: space.sm }]}>
+                    {tr('profile.logout')}
                   </Text>
                 </View>
               </Glass>
@@ -357,7 +377,7 @@ const Section: React.FC<{ index: number; title: string; items: MenuItem[] }> = (
                   { backgroundColor: t.brandSoft, borderRadius: radius.sm },
                 ]}
               >
-                <Ionicons name={item.icon} size={18} color={t.brand} />
+                <Ionicons name={item.icon} size={18} color={t.brandInk} />
               </View>
               <View style={styles.rowText}>
                 <Text style={[type.bodyStrong, { color: t.text }]}>{item.title}</Text>

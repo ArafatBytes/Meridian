@@ -40,7 +40,12 @@ import * as Location from 'expo-location';
 import { GeofencingEventType } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 
-import { ZONE_REALERT_AFTER_MS, composeZoneAlert, presentZoneAlert } from './alert';
+import {
+  ZONE_REALERT_AFTER_MS,
+  composeZoneAlert,
+  presentZoneAlert,
+  zoneTr,
+} from './alert';
 import { appendZoneEvent, claimZoneAlert, loadZones } from './storage';
 
 /**
@@ -67,8 +72,8 @@ TaskManager.defineTask<GeofenceEventBody>(GEOFENCE_TASK, async ({ data, error })
     await appendZoneEvent({
       flagId: '-',
       statement: '',
-      title: 'Zone monitoring error',
-      body: error.message ?? 'The system reported a geofencing error.',
+      title: zoneTr('zone.monitorError'),
+      body: error.message ?? zoneTr('zone.monitorErrorBody'),
       at: new Date().toISOString(),
       notified: false,
       reason: 'os-error',
@@ -97,7 +102,7 @@ TaskManager.defineTask<GeofenceEventBody>(GEOFENCE_TASK, async ({ data, error })
     }
 
     const now = Date.now();
-    const text = composeZoneAlert(meta);
+    const text = composeZoneAlert(zoneTr, meta);
     const mayAlert = await claimZoneAlert(meta.flagId, now, ZONE_REALERT_AFTER_MS);
 
     if (!mayAlert) {
@@ -129,7 +134,7 @@ TaskManager.defineTask<GeofenceEventBody>(GEOFENCE_TASK, async ({ data, error })
     await appendZoneEvent({
       flagId: '-',
       statement: '',
-      title: 'Zone alert failed',
+      title: zoneTr('zone.alertFailed'),
       body: problem instanceof Error ? problem.message : String(problem),
       at: new Date().toISOString(),
       notified: false,

@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
+import { useT } from '../i18n';
+
 export const PROVIDER_GOOGLE = 'google';
 
 // Mirrors the native shim's export so screens can import one name on every
@@ -25,9 +27,10 @@ export const Circle = (props: any) => {
 };
 
 const MapView = (props: any) => {
+    const tr = useT();
     return (
         <View style={[styles.container, props.style]}>
-            <Text style={styles.text}>Map not supported on web</Text>
+            <Text style={styles.text}>{tr('mapUi.webUnsupported')}</Text>
             {props.children}
         </View>
     );

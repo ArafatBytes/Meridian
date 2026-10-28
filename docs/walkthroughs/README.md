@@ -2,7 +2,9 @@
 
 One file per demo sprint: `D01.md` … `D09.md`, then `FINALE.md`.
 
-**Plus Track B, as it lands:** **[`GUARDIAN.md`](GUARDIAN.md)** is the live one — background geofencing, shout-to-SOS and shake-to-SOS, tested **entirely from the phone with no terminal**. `B6a.md` and `B8.md` describe the first reading of those two backlog items and are superseded in part; each says so at the top. These follow
+**Plus Track B, as it lands:** **[`B18-B19-B20.md`](B18-B19-B20.md)** covers the three rows built on
+`extra-works` — offline honesty, accessibility, and Bangla with SMS. ⚠️ **It is not yet run on a device**, and it says so at the top; the suites behind it are green (37 suites /
+777 jest). Parts 1–3 need no terminal. **[`GUARDIAN.md`](GUARDIAN.md)** is the live one — background geofencing, shout-to-SOS and shake-to-SOS, tested **entirely from the phone with no terminal**. `B6a.md` and `B8.md` describe the first reading of those two backlog items and are superseded in part; each says so at the top. These follow
 the same rules with one difference stated at the top of each — **they are not yet signed off on a
 device**, because both need a development build that this project has never made. Expo Go cannot
 receive Android push (removed in SDK 53) and cannot load a native module like

@@ -51,6 +51,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Glass } from './Glass';
 
@@ -111,6 +113,7 @@ export const Sheet: React.FC<SheetProps> = ({
   avoidKeyboard = false,
 }) => {
   const { t, space, radius } = useTheme();
+  const tr = useT();
   const bottom = variant === 'bottom';
   const Frame = avoidKeyboard ? KeyboardAvoidingView : View;
 
@@ -145,7 +148,7 @@ export const Sheet: React.FC<SheetProps> = ({
             style={StyleSheet.absoluteFill}
             onPress={onClose}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={tr('common.close')}
           />
         ) : null}
 

@@ -1,3 +1,4 @@
+import { en, translate, type StringKey } from '../../i18n';
 import {
   AGENT_CATALOGUE,
   STATE_LABELS,
@@ -5,6 +6,18 @@ import {
   describeAgent,
   describeCadence,
 } from './agentCatalogue';
+
+/**
+ * The real English catalogue, not a stub.
+ *
+ * B20's second slice moved these words out of this file's neighbour and into
+ * the catalogue, so the catalogue is what has to be asserted — a stub
+ * translator would let every expectation below keep passing while the screen
+ * said something else. The expected strings are unchanged, which is the point:
+ * going through `translate` did not alter a word of the English.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate('en', key, values);
 
 /**
  * B9's catalogue: agent keys turned into words, and the honesty rules on top.
@@ -18,11 +31,15 @@ import {
 describe('every catalogue entry', () => {
   it('has a title and a blurb', () => {
     for (const [key, entry] of Object.entries(AGENT_CATALOGUE)) {
-      expect(entry.title.length).toBeGreaterThan(0);
-      expect(entry.blurb.length).toBeGreaterThan(0);
+      // Both are catalogue keys now, so the shape check is that the key
+      // resolves at all -- a missing one would render as the key itself.
+      expect(entry.title in en).toBe(true);
+      expect(entry.blurb in en).toBe(true);
+      expect(tr(entry.title as StringKey).length).toBeGreaterThan(0);
       // A blurb that is one word is a title restated, which tells the user
-      // nothing they could not read from the heading.
-      expect(entry.blurb.split(' ').length).toBeGreaterThan(4);
+      // nothing they could not read from the heading. Measured on the English
+      // the catalogue holds, which is where the sentence now lives.
+      expect(tr(entry.blurb).split(' ').length).toBeGreaterThan(4);
       expect(key).toMatch(/^[a-z_]+$/);
     }
   });
@@ -68,7 +85,7 @@ describe('an agent this build has never heard of', () => {
 
   it('gets no invented claim about what it does', () => {
     const unknown = describeAgent('weather_watch');
-    expect(unknown.blurb).toMatch(/no description/i);
+    expect(tr(unknown.blurb)).toMatch(/no description/i);
     // Never claim a part the app knows nothing about changes the user's map.
     expect(unknown.affectsWhatYouSee).toBe(false);
   });
@@ -114,7 +131,7 @@ describe('describeAge', () => {
     [50400, '14 hours ago'],
     [172800, '2 days ago'],
   ])('reads %p as %p', (seconds, expected) => {
-    expect(describeAge(seconds as number | null)).toBe(expected);
+    expect(describeAge(tr, seconds as number | null)).toBe(expected);
   });
 
   it('never renders a negative age as the future', () => {
@@ -124,7 +141,7 @@ describe('describeAge', () => {
      * across. This clamp is the second line of defence: "updated in 20 minutes"
      * on a status page destroys confidence in everything else on it.
      */
-    expect(describeAge(-1200)).toBe('just now');
+    expect(describeAge(tr, -1200)).toBe('just now');
   });
 });
 
@@ -140,6 +157,6 @@ describe('describeCadence', () => {
     [21600, 'every 6 hours'],
     [86400, 'once a day'],
   ])('reads %p as %p', (seconds, expected) => {
-    expect(describeCadence(seconds as number | null)).toBe(expected);
+    expect(describeCadence(tr, seconds as number | null)).toBe(expected);
   });
 });

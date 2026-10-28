@@ -49,6 +49,8 @@ import { Accelerometer } from 'expo-sensors';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { Sheet } from '../../components/motion';
 import { SOSFlow } from '../sos/SOSFlow';
@@ -302,32 +304,32 @@ const Countdown: React.FC<{
   onSendNow: () => void;
 }> = ({ countdown, onCancel, onSendNow }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
 
   return (
     <Sheet visible={Boolean(countdown)} style={styles.pane} contentStyle={styles.centred}>
       <Text style={styles.count}>{countdown?.remaining ?? 0}</Text>
-      <Text style={styles.title}>Sending SOS</Text>
+      <Text style={styles.title}>{tr('countdown.title')}</Text>
+      {/* The trigger's own words, from `guardianStore`. */}
       <Text style={styles.reason}>{countdown?.reason}</Text>
-      <Text style={styles.detail}>
-        Your location and a short video will go to your emergency contacts.
-      </Text>
+      <Text style={styles.detail}>{tr('countdown.detail')}</Text>
       <View style={styles.actions}>
         <TouchableOpacity
           style={styles.cancel}
           onPress={onCancel}
           accessibilityRole="button"
-          accessibilityLabel="Cancel the SOS"
+          accessibilityLabel={tr('countdown.cancelAria')}
         >
-          <Text style={styles.cancelText}>Cancel</Text>
+          <Text style={styles.cancelText}>{tr('common.cancel')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.send, { backgroundColor: t.danger }]}
           onPress={onSendNow}
           accessibilityRole="button"
-          accessibilityLabel="Send the SOS now"
+          accessibilityLabel={tr('countdown.sendNowAria')}
         >
-          <Text style={styles.sendText}>Send now</Text>
+          <Text style={styles.sendText}>{tr('countdown.sendNow')}</Text>
         </TouchableOpacity>
       </View>
     </Sheet>
@@ -349,7 +351,7 @@ const makeStyles = (t: Palette) =>
       ...type.metric,
       fontSize: 56,
       lineHeight: 62,
-      color: t.danger,
+      color: t.dangerInk,
     },
     title: {
       ...type.heading,

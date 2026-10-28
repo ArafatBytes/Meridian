@@ -687,22 +687,8 @@ export function hasArrived(progress: RouteProgress): boolean {
   return progress.remainingM <= ARRIVAL_M;
 }
 
-/**
- * Distance for a user, in the shortest honest form.
- *
- * Rounded to 10 m below a kilometre: a phone cannot tell you it is 237 m, and
- * printing that implies a precision the fix does not have.
- */
-export function formatDistance(metres: number): string {
-  if (metres < 1000) return `${Math.max(0, Math.round(metres / 10) * 10)} m`;
-  return `${(metres / 1000).toFixed(metres < 10_000 ? 1 : 0)} km`;
-}
-
-/** Duration for a user. "<1 min" rather than "0 min", which reads as broken. */
-export function formatDuration(seconds: number): string {
-  if (seconds < 60) return '<1 min';
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours} h ${minutes % 60} min`;
-}
+// The two formatters that used to live here -- `formatDistance` and
+// `formatDuration` -- moved to `i18n/duration.ts` in B20, because they are
+// read by the banner as well as by this module and had to agree with the
+// flag sheet and the status page, which spelled the same quantities their
+// own way. They take the translator; the English they print is unchanged.

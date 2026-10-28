@@ -53,6 +53,8 @@ import { useSosController } from '../../features/guardian/GuardianProvider';
 import { useGuardianStore } from '../../features/guardian/guardianStore';
 import { zoneWatchStatus, type ZoneWatchStatus } from '../../features/geofence/service';
 import { MainTabParamList } from '../../types';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -61,6 +63,7 @@ type HomeScreenNavigationProp = BottomTabNavigationProp<MainTabParamList, 'Home'
 
 const HomeScreen: React.FC = () => {
   const { t, type, space, radius } = useTheme();
+  const tr = useT();
   const { user } = useAuthStore();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<HomeScreenNavigationProp>();
@@ -138,7 +141,7 @@ const HomeScreen: React.FC = () => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={t.brand}
+            tintColor={t.brandInk}
             colors={[t.brand]}
           />
         }
@@ -148,7 +151,7 @@ const HomeScreen: React.FC = () => {
         <Reveal index={0}>
           <View style={styles.headerRow}>
             <View style={styles.headerText}>
-              <Text style={[type.small, { color: t.textSoft }]}>Welcome back</Text>
+              <Text style={[type.small, { color: t.textSoft }]}>{tr('home.welcome')}</Text>
               <Text style={[type.hero, { color: t.text }]} numberOfLines={1}>
                 {firstName}
               </Text>
@@ -176,7 +179,7 @@ const HomeScreen: React.FC = () => {
 
         <Reveal index={3} style={{ marginTop: space.xl }}>
           <Text style={[type.overline, styles.overline, { color: t.textFaint }]}>
-            Quick actions
+            {tr('home.quickActions')}
           </Text>
         </Reveal>
 
@@ -184,32 +187,32 @@ const HomeScreen: React.FC = () => {
           {[
             {
               key: 'report',
-              icon: <Ionicons name="document-text" size={26} color={t.brand} />,
-              label: 'Report crime',
-              hint: 'Add a flag',
+              icon: <Ionicons name="document-text" size={26} color={t.brandInk} />,
+              label: tr('home.actionReport'),
+              hint: tr('home.actionReportHint'),
               onPress: () => goToTab('Reports', 'AddReport'),
             },
             {
               key: 'route',
               icon: (
-                <MaterialCommunityIcons name="map-marker-path" size={26} color={t.info} />
+                <MaterialCommunityIcons name="map-marker-path" size={26} color={t.infoInk} />
               ),
-              label: 'Plan a route',
-              hint: 'Safer path',
+              label: tr('home.actionRoute'),
+              hint: tr('home.actionRouteHint'),
               onPress: () => navigation.navigate('Map'),
             },
             {
               key: 'map',
-              icon: <Ionicons name="location" size={26} color={t.accent} />,
-              label: 'Live map',
-              hint: 'Risk nearby',
+              icon: <Ionicons name="location" size={26} color={t.accentInk} />,
+              label: tr('home.actionMap'),
+              hint: tr('home.actionMapHint'),
               onPress: () => navigation.navigate('Map'),
             },
             {
               key: 'contacts',
-              icon: <Ionicons name="people" size={26} color={t.warn} />,
-              label: 'Contacts',
-              hint: 'Who we call',
+              icon: <Ionicons name="people" size={26} color={t.warnInk} />,
+              label: tr('home.actionContacts'),
+              hint: tr('home.actionContactsHint'),
               onPress: () => goToTab('Profile', 'EmergencyContacts'),
             },
           ].map((action, i) => (
@@ -271,6 +274,7 @@ const HomeScreen: React.FC = () => {
  */
 const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
   const { g, type, space, radius, t } = useTheme();
+  const tr = useT();
   const ping = useAnimatedValue(0);
 
   useEffect(() => {
@@ -287,7 +291,7 @@ const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
   }, [ping]);
 
   return (
-    <Pressable3D onPress={onPress} tilt={3} accessibilityLabel="Send an SOS">
+    <Pressable3D onPress={onPress} tilt={3} accessibilityLabel={tr('home.sosAria')}>
       <View>
         <Animated.View
           pointerEvents="none"
@@ -326,10 +330,10 @@ const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
         >
           <Ionicons name="alert-circle" size={30} color="#FFFFFF" />
           <View style={{ marginLeft: space.md }}>
-            <Text style={[type.heading, onGradient, styles.sosTitle]}>SOS Emergency</Text>
-            <Text style={[type.caption, onGradient, styles.sosHint]}>
-              Sends your location to your contacts
+            <Text style={[type.heading, onGradient, styles.sosTitle]}>
+              {tr('home.sosTitle')}
             </Text>
+            <Text style={[type.caption, onGradient, styles.sosHint]}>{tr('home.sosHint')}</Text>
           </View>
         </Grad>
       </View>
@@ -359,6 +363,7 @@ const ProtectionCard: React.FC<{
   onPress: () => void;
 }> = ({ zones, zoneAlertsEnabled, voiceArmed, shakeEnabled, onPress }) => {
   const { t, type, space, radius } = useTheme();
+  const tr = useT();
 
   const monitoring = Boolean(zones?.monitoring);
   const regions = zones?.regionCount ?? 0;
@@ -367,15 +372,17 @@ const ProtectionCard: React.FC<{
     {
       key: 'zones',
       icon: 'location' as const,
-      label: 'Risk zone alerts',
+      label: tr('home.rowZones'),
       on: monitoring,
       detail: monitoring
         ? regions > 0
-          ? `Watching ${regions} ${regions === 1 ? 'zone' : 'zones'} nearby`
-          : 'Active — nothing nearby to watch'
+          ? regions === 1
+            ? tr('home.zonesWatchingOne')
+            : tr('home.zonesWatchingMany', { count: regions })
+          : tr('home.zonesActiveNone')
         : zoneAlertsEnabled
-          ? 'Switched on, but not running'
-          : 'Off',
+          ? tr('home.zonesNotRunning')
+          : tr('home.off'),
       // The one case that is a problem rather than a choice: the user asked for
       // it and the OS is not doing it.
       warn: zoneAlertsEnabled && !monitoring,
@@ -383,17 +390,17 @@ const ProtectionCard: React.FC<{
     {
       key: 'voice',
       icon: 'mic' as const,
-      label: 'Shout for help',
+      label: tr('home.rowVoice'),
       on: voiceArmed,
-      detail: voiceArmed ? 'Listening for your phrases' : 'Off',
+      detail: voiceArmed ? tr('home.voiceOn') : tr('home.off'),
       warn: false,
     },
     {
       key: 'shake',
       icon: 'phone-portrait' as const,
-      label: 'Shake for help',
+      label: tr('home.rowShake'),
       on: shakeEnabled,
-      detail: shakeEnabled ? 'Watching for a hard shake' : 'Off',
+      detail: shakeEnabled ? tr('home.shakeOn') : tr('home.off'),
       warn: false,
     },
   ];
@@ -401,19 +408,19 @@ const ProtectionCard: React.FC<{
   const active = rows.filter((row) => row.on).length;
 
   return (
-    <Pressable3D onPress={onPress} accessibilityLabel="Open Guardian settings">
+    <Pressable3D onPress={onPress} accessibilityLabel={tr('home.guardianAria')}>
       <Glass padding={space.lg} radius={radius.card} elevated>
         <View style={styles.cardHead}>
           <View style={styles.headerText}>
             <Text style={[type.overline, styles.overline, { color: t.textFaint }]}>
-              Guardian
+              {tr('home.guardian')}
             </Text>
             <Text style={[type.title, { color: t.text, marginTop: 2 }]}>
               {active === 0
-                ? 'Nothing is armed'
+                ? tr('home.nothingArmed')
                 : active === rows.length
-                  ? 'Fully protected'
-                  : `${active} of ${rows.length} armed`}
+                  ? tr('home.fullyProtected')
+                  : tr('home.someArmed', { active, total: rows.length })}
             </Text>
           </View>
           <View
@@ -428,7 +435,7 @@ const ProtectionCard: React.FC<{
             <Ionicons
               name={active === 0 ? 'shield-outline' : 'shield-checkmark'}
               size={18}
-              color={active === 0 ? t.warn : t.ok}
+              color={active === 0 ? t.warnInk : t.okInk}
             />
           </View>
         </View>
@@ -451,12 +458,12 @@ const ProtectionCard: React.FC<{
                 <Ionicons
                   name={row.icon}
                   size={14}
-                  color={row.warn ? t.warn : row.on ? t.ok : t.textFaint}
+                  color={row.warn ? t.warnInk : row.on ? t.okInk : t.textFaint}
                 />
               </View>
               <View style={styles.headerText}>
                 <Text style={[type.bodyStrong, { color: t.text }]}>{row.label}</Text>
-                <Text style={[type.caption, { color: row.warn ? t.warn : t.textSoft }]}>
+                <Text style={[type.caption, { color: row.warn ? t.warnInk : t.textSoft }]}>
                   {row.detail}
                 </Text>
               </View>
@@ -465,8 +472,8 @@ const ProtectionCard: React.FC<{
         </View>
 
         <View style={[styles.cta, { marginTop: space.sm }]}>
-          <Text style={[type.label, { color: t.brand }]}>Open Guardian</Text>
-          <Ionicons name="chevron-forward" size={14} color={t.brand} />
+          <Text style={[type.label, { color: t.brandInk }]}>{tr('home.openGuardian')}</Text>
+          <Ionicons name="chevron-forward" size={14} color={t.brandInk} />
         </View>
       </Glass>
     </Pressable3D>

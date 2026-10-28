@@ -122,6 +122,17 @@ async def trigger_sos(
             "contacts_notified": result["contacts_notified"],
             "video_attached": result.get("video_attached", False),
             "location": location,
+            # The thana's *name*, which the service has always returned and this
+            # dict has never passed on -- so `useSOS` read `data.police_station`
+            # as undefined on every alert ever sent, and the outcome sheet said
+            # "None in range" however close the station was.
+            "police_station": result.get("police_station"),
+            # The SMS half. `sms_sent` is how many messages the gateway accepted,
+            # which is the strongest claim available without waiting on a
+            # delivery report -- see `sms_service`'s note on what "sent" means.
+            "sms_attempted": result.get("sms_attempted", 0),
+            "sms_sent": result.get("sms_sent", 0),
+            "sms_error": result.get("sms_error"),
             # Defect 35: the id of the row now written to sos_incidents. None
             # means the alert went out but the audit write failed, which is worth
             # being able to tell apart from the alert itself failing.

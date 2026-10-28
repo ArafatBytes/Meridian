@@ -58,6 +58,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../i18n';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStyles } from '../theme/useStyles';
 import type { Palette } from '../theme/palette';
@@ -79,6 +81,7 @@ const NewsCrimeMarkerComponent: React.FC<NewsCrimeMarkerProps> = ({
   onPress,
 }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const corroborated = isCorroboratedNewsCrime(incident);
   const accent = crimeColor(incident.category);
@@ -102,18 +105,18 @@ const NewsCrimeMarkerComponent: React.FC<NewsCrimeMarkerProps> = ({
 
   const publishers =
     incident.sourceCount === 1
-      ? 'One publisher'
-      : `${incident.sourceCount} independent publishers`;
+      ? tr('marker.newsOnePublisher')
+      : tr('marker.newsManyPublishers', { count: incident.sourceCount });
 
   return (
     <Marker
       coordinate={{ latitude: incident.lat, longitude: incident.lon }}
       title={title}
-      description={`${publishers} · tap for the source`}
+      description={tr('marker.newsDescription', { publishers })}
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracking}
       onPress={() => onPress(incident)}
-      accessibilityLabel={`Reported in the news. ${title}. ${publishers}.`}
+      accessibilityLabel={tr('marker.newsAria', { statement: title, publishers })}
     >
       {/* The rotation is on an OUTER wrapper, and the glyph counter-rotates inside
           it. Rotating the view that holds the text would tip the letter 45° too,

@@ -23,8 +23,12 @@ import { fontFamily, radius, space, type } from '../../theme/type';
 import { Sheet } from '../../components/motion';
 import Dialog from '../../components/Dialog';
 import { TAB_BAR_HEIGHT } from '../../navigation/metrics';
+// The palette is `t` throughout this file, so the translator is `tr`. See the
+// note on naming in `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { SOSCameraModal } from '../../components/SOSCameraModal';
-import type { SosController } from './useSOS';
+import { offerSmsFallback, smsFact } from './smsFact';
+import type { SmsFallbackState, SosController } from './useSOS';
 
 /**
  * One fact about the send.
@@ -60,13 +64,109 @@ const Fact: React.FC<{
   );
 };
 
+/**
+ * What the SMS fallback has to say, once it has been tried. B20.
+ *
+ * Every branch names what the person should do next, because this component is
+ * reached only after the normal alert has already failed -- so "something went
+ * wrong" is information they already have, and the only useful sentence is the
+ * one about what is left to try.
+ *
+ * The success case is phrased as an instruction, not a confirmation. The
+ * composer opening is not the message being sent, and `Play` will not let it be
+ * (see `smsFallback.ts`); a line reading "Text sent" here would be the single
+ * most dangerous lie this app could tell.
+ */
+/**
+ * The one button that can still reach somebody by text. B20.
+ *
+ * Shared by both halves of the outcome sheet, which it was not when the server
+ * did not send texts of its own. It is now reached two ways:
+ *
+ * * **the failure sheet** -- the request never got to the server, so nothing
+ *   was emailed and nothing was texted;
+ * * **the success sheet, when `smsSent === 0`** -- the alert went out but no
+ *   text did, because SMS is not configured, no contact's number parsed, or the
+ *   gateway refused.
+ *
+ * One component for both because the button is the same promise in both places,
+ * and `SmsNotice`'s rule -- that a composer opening is never reported as a
+ * message sent -- has to hold identically in both. Two copies of this block is
+ * how one of them eventually says "Sent".
+ */
+const SmsFallbackButton: React.FC<{ sos: SosController }> = ({ sos }) => {
+  const { t } = useTheme();
+  const styles = useStyles(makeStyles);
+  const tr = useT();
+  const busy = sos.sms.phase === 'preparing';
+
+  return (
+    <>
+      {/*
+        The button says "Text" rather than "Retry by SMS": the person reading it
+        is not debugging a transport, they are trying to reach their sister.
+      */}
+      <TouchableOpacity
+        style={styles.smsButton}
+        onPress={sos.sendBySms}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel={tr('sms.buttonAria')}
+        accessibilityHint={tr('sms.buttonHint')}
+        accessibilityState={{ disabled: busy, busy }}
+      >
+        {busy ? (
+          <ActivityIndicator size="small" color={t.onBrand} />
+        ) : (
+          <>
+            <Ionicons name="chatbubble-ellipses" size={18} color={t.onBrand} />
+            <Text style={styles.smsButtonText}>{tr('sms.button')}</Text>
+          </>
+        )}
+      </TouchableOpacity>
+
+      <SmsNotice state={sos.sms} />
+    </>
+  );
+};
+
+const SmsNotice: React.FC<{ state: SmsFallbackState }> = ({ state }) => {
+  const styles = useStyles(makeStyles);
+  const tr = useT();
+  if (state.phase !== 'done') return null;
+
+  const { outcome } = state;
+  switch (outcome.kind) {
+    case 'composer-opened':
+      return (
+        <Text style={styles.smsNotice}>
+          {tr('sms.opened', { names: outcome.recipients.map(c => c.name).join(', ') })}
+        </Text>
+      );
+    case 'no-contacts':
+      return <Text style={styles.smsNoticeWarn}>{tr('sms.noContacts')}</Text>;
+    case 'no-usable-number':
+      return <Text style={styles.smsNoticeWarn}>{tr('sms.noUsableNumber')}</Text>;
+    case 'unavailable':
+      return <Text style={styles.smsNoticeWarn}>{outcome.message}</Text>;
+  }
+};
+
 export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const result = sos.result;
   const ok = result?.ok === true;
-  const busyLabel = sos.stage === 'sending' ? 'Alerting contacts' : 'Uploading evidence';
+  // What the sheet may say about the text message the server sent. The rule --
+  // never print a count for a channel that did not run -- lives in `smsFact.ts`
+  // with its own test, because it is the same rule B18 had to put back into the
+  // map badge and it is not one to leave inside a ternary in JSX.
+  const sms = smsFact(result ?? { smsSent: 0, smsAttempted: 0 });
+  const textedSomebody = sms.kind === 'count' && sms.sent > 0;
+  const busyLabel =
+    sos.stage === 'sending' ? tr('sos.alertingShort') : tr('sos.uploadingShort');
 
   return (
     <>
@@ -95,30 +195,28 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
         contentStyle={styles.centred}
         style={styles.busyPane}
       >
-        <ActivityIndicator size="large" color={t.danger} />
+        <ActivityIndicator size="large" color={t.dangerInk} />
         <Text style={styles.title}>
-          {sos.stage === 'sending' ? 'Alerting your contacts...' : 'Uploading Evidence...'}
+          {sos.stage === 'sending' ? tr('sos.alerting') : tr('sos.uploading')}
         </Text>
 
         <View style={styles.barTrack}>
           <View style={[styles.barFill, { width: `${sos.progress}%` }]} />
         </View>
-        <Text style={styles.percent}>{sos.progress}% Completed</Text>
+        <Text style={styles.percent}>{tr('sos.percentComplete', { percent: sos.progress })}</Text>
 
         <Text style={styles.subtitle}>
-          {sos.stage === 'sending'
-            ? 'Evidence uploaded. Sending the alert — do not close the app.'
-            : 'Please do not close the app'}
+          {sos.stage === 'sending' ? tr('sos.doNotCloseSending') : tr('sos.doNotClose')}
         </Text>
 
         <TouchableOpacity
           style={styles.hide}
           onPress={sos.minimize}
           accessibilityRole="button"
-          accessibilityLabel="Hide this and keep using the app. Sending continues."
+          accessibilityLabel={tr('sos.keepUsingAppHint')}
         >
           <Ionicons name="chevron-down" size={16} color={t.textSoft} />
-          <Text style={styles.hideText}>Keep using the app</Text>
+          <Text style={styles.hideText}>{tr('sos.keepUsingApp')}</Text>
         </TouchableOpacity>
       </Sheet>
 
@@ -143,9 +241,12 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
           onPress={sos.expand}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel={`${busyLabel}, ${sos.progress} percent. Tap for details.`}
+          accessibilityLabel={tr('sos.pillAria', {
+            label: busyLabel,
+            percent: sos.progress,
+          })}
         >
-          <ActivityIndicator size="small" color={t.danger} />
+          <ActivityIndicator size="small" color={t.dangerInk} />
           <View style={styles.pillBody}>
             <Text style={styles.pillLabel} numberOfLines={1}>
               {busyLabel}
@@ -168,26 +269,59 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
           <Ionicons
             name={ok ? 'checkmark-circle' : 'alert-circle'}
             size={44}
-            color={ok ? t.ok : t.danger}
+            color={ok ? t.okInk : t.dangerInk}
           />
         </View>
 
-        <Text style={styles.resultTitle}>{ok ? 'Help is on the way' : 'Alert not sent'}</Text>
+        <Text style={styles.resultTitle}>{ok ? tr('sos.sent') : tr('sos.notSent')}</Text>
 
         {ok && result ? (
           <>
             <Text style={styles.resultLead}>
-              {result.contactsNotified > 0
-                ? 'Your location has gone out to your emergency contacts.'
-                : 'Your location was recorded, but nobody was reachable.'}
+              {/*
+                Either channel reaching somebody counts. Before the server sent
+                texts there was only one channel, so `contactsNotified` was the
+                whole answer; now an SOS whose email failed and whose texts went
+                would have read "nobody was reachable" to somebody whose sister
+                had just been texted.
+              */}
+              {result.contactsNotified > 0 || result.smsSent > 0
+                ? tr('sos.sentLead')
+                : tr('sos.sentNobodyLead')}
             </Text>
 
             <View style={styles.facts}>
               <Fact
                 icon="people"
-                label="Contacts notified"
+                label={tr('sos.factContacts')}
                 value={String(result.contactsNotified)}
                 muted={result.contactsNotified === 0}
+              />
+              {/*
+                The text message, which the server now sends on every alert
+                alongside the email -- no tap, nothing for the user to do.
+                Shown as its own fact because the two channels fail
+                independently: SMTP can be down while the gateway is up, and
+                somebody looking at this sheet is entitled to know which half
+                of their alert actually left.
+
+                `{sent} of {attempted}` rather than a tick, because a partial
+                send is the common real outcome -- one contact's number does not
+                parse, or one message is refused -- and "Sent" over two of three
+                contacts is the kind of rounding this sheet does not do.
+              */}
+              <Fact
+                icon="chatbubble-ellipses"
+                label={tr('sos.factSms')}
+                value={
+                  sms.kind === 'not-sent'
+                    ? tr('sos.smsNotSent')
+                    : tr('sos.smsCount', {
+                        sent: String(sms.sent),
+                        attempted: String(sms.attempted),
+                      })
+                }
+                muted={!textedSomebody}
               />
               {/*
                 This was "Police stations nearby", a count, and it read `0` on
@@ -206,8 +340,11 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
               */}
               <Fact
                 icon="shield"
-                label="Police station"
-                value={result.policeStation ?? 'None in range'}
+                label={tr('sos.factPolice')}
+                // The station's own name is never translated. It is a proper
+                // noun that has to match the sign on the building and the name
+                // `thana.py` prints on the General Diary.
+                value={result.policeStation ?? tr('sos.policeNoneInRange')}
                 muted={!result.policeStation}
               />
               {/*
@@ -217,8 +354,10 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
               */}
               <Fact
                 icon="videocam"
-                label="Video"
-                value={result.videoAttached ? 'Attached' : 'Not recorded'}
+                label={tr('sos.factVideo')}
+                value={
+                  result.videoAttached ? tr('sos.videoAttached') : tr('sos.videoNotRecorded')
+                }
                 muted={!result.videoAttached}
               />
             </View>
@@ -228,22 +367,70 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
               reached nobody, which the person needs to know now — not the
               next time they need it.
             */}
-            {result.contactsNotified === 0 && (
-              <Text style={styles.resultNote}>
-                Add an emergency contact in your profile so the next alert reaches someone.
-              </Text>
+            {result.contactsNotified === 0 && !textedSomebody && (
+              <Text style={styles.resultNote}>{tr('sos.addAContact')}</Text>
+            )}
+
+            {/*
+              The alert went out, but no text did. Said plainly, and then the
+              composer is offered -- the same button as on the failure sheet,
+              for a narrower reason.
+
+              Offered whenever `smsSent === 0`, including when the server never
+              tried. `smsFallback.textableContacts` accepts a looser number than
+              the server's parser does, deliberately: the composer puts the
+              number in front of a human who can see and correct it before
+              pressing send, where the server sends blind and so must refuse
+              anything it is not certain of.
+            */}
+            {offerSmsFallback(result) && (
+              <>
+                {sms.kind === 'count' && (
+                  <Text style={styles.resultNote}>{tr('sos.smsFailedNote')}</Text>
+                )}
+                {/*
+                  The server's own words, untranslated and quiet. Like the
+                  thana's name, this string is not ours to render in Bangla --
+                  it comes from the backend in English, and inventing a
+                  translation for "the account has run out of balance" risks
+                  saying something the server did not.
+                */}
+                {result.smsError && (
+                  <Text style={styles.resultDetail}>{result.smsError}</Text>
+                )}
+                <SmsFallbackButton sos={sos} />
+              </>
             )}
           </>
         ) : (
-          <Text style={styles.resultLead}>{result?.message}</Text>
+          <>
+            <Text style={styles.resultLead}>{result?.message}</Text>
+
+            {/*
+              B20. The one thing still worth trying when the server could not be
+              reached: a text message, which needs no data connection and no
+              working backend.
+
+              It is offered here and nowhere else, because this is the only
+              place in the app where we know for certain that (a) the normal
+              path failed and (b) somebody is looking at the screen. Both
+              conditions matter -- see the note on `sendBySms`.
+
+              The button says "Text" rather than "Retry by SMS": the person
+              reading it is not debugging a transport, they are trying to reach
+              their sister.
+            */}
+            <SmsFallbackButton sos={sos} />
+          </>
         )}
 
         <TouchableOpacity
           style={[styles.button, { backgroundColor: ok ? t.ok : t.danger }]}
           onPress={sos.dismissResult}
           accessibilityRole="button"
+          accessibilityLabel={ok ? tr('common.done') : tr('common.close')}
         >
-          <Text style={styles.buttonText}>{ok ? 'Done' : 'Close'}</Text>
+          <Text style={styles.buttonText}>{ok ? tr('common.done') : tr('common.close')}</Text>
         </TouchableOpacity>
       </Sheet>
 
@@ -255,7 +442,7 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
       */}
       <Dialog
         visible={sos.cameraNotice !== null}
-        title="Sending without video"
+        title={tr('sos.sendingWithoutVideo')}
         message={sos.cameraNotice ?? ''}
         tone="warn"
         icon="videocam-off"
@@ -433,7 +620,52 @@ const makeStyles = (t: Palette) =>
     },
     resultNote: {
       ...type.caption,
-      color: t.warn,
+      color: t.warnInk,
+      textAlign: 'center',
+      marginTop: space.sm,
+    },
+    // The server's own sentence, which is diagnostic rather than instructive --
+    // "the account has run out of balance" is for whoever runs the deployment.
+    // Quieter than `resultNote` so it reads as detail under the instruction,
+    // not as a second instruction competing with it.
+    resultDetail: {
+      ...type.caption,
+      color: t.textFaint,
+      textAlign: 'center',
+      marginTop: space.xs,
+    },
+
+    // --------------------------------------------------- the SMS fallback --
+    // `brand`, not `danger`. The sheet behind it is already a failure, and a
+    // second red element would read as a second thing going wrong rather than
+    // as the way out. This is the one hopeful control on the screen.
+    smsButton: {
+      alignSelf: 'stretch',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: space.lg,
+      paddingVertical: space.md,
+      borderRadius: radius.md,
+      backgroundColor: t.brand,
+      // 48 tall rather than content-sized. This is the control a person taps
+      // while their hands are shaking, and the platform minimum is 44.
+      minHeight: 48,
+    },
+    smsButtonText: {
+      ...type.bodyStrong,
+      color: t.onBrand,
+      marginLeft: space.sm,
+    },
+    smsNotice: {
+      ...type.caption,
+      color: t.textSoft,
+      textAlign: 'center',
+      marginTop: space.sm,
+    },
+    smsNoticeWarn: {
+      ...type.caption,
+      color: t.warnInk,
       textAlign: 'center',
       marginTop: space.sm,
     },

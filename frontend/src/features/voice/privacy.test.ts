@@ -47,6 +47,9 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+import { en, translate } from '../../i18n';
+import { VOICE_BLOCK_KEY } from './blocks';
+
 const VOICE_DIR = __dirname;
 
 const read = (file: string): string => readFileSync(join(VOICE_DIR, file), 'utf8');
@@ -275,11 +278,31 @@ describe('the app survives a runtime without the native module', () => {
    * would surface as some generic failure with no remedy attached.
    */
   it('reports a missing native module with an actionable message', () => {
-    const code = read('useVoiceGuard.ts');
-    expect(code).toMatch(/development build/);
+    // Both halves, since B20 moved the words into the catalogue: the guard must
+    // return the code for this refusal, and the code's sentence must still name
+    // the development build *and* what still works. Asserting the source alone
+    // would now pass on a comment, and asserting the catalogue alone would pass
+    // on a sentence nothing reaches for.
+    expect(read('useVoiceGuard.ts')).toMatch(/return 'devBuild';/);
+    expect(VOICE_BLOCK_KEY.devBuild).toBe('voice.blockDevBuild');
+    expect(en['voice.blockDevBuild']).toMatch(/development build/);
     // And it names what still works, because "voice SOS is unavailable" with no
     // alternative is where a user gives up on the whole feature.
-    expect(code).toMatch(/[Ss]hake-to-SOS/);
+    expect(en['voice.blockDevBuild']).toMatch(/[Ss]hake-to-SOS/);
+    // In both languages. A refusal with no remedy is the same dead end in
+    // Bangla, and this is the one refusal that cannot be fixed from inside the
+    // app -- so each language is checked for its own name for the alternative,
+    // not for the English compound. "SOS" stays Latin in the Bangla; the verb
+    // does not, and the verb is the word a translation drops.
+    const namesTheAlternative: Record<'en' | 'bn', RegExp> = {
+      en: /[Ss]hake-to-SOS/,
+      bn: /ঝাঁকিয়ে SOS/,
+    };
+    for (const language of ['en', 'bn'] as const) {
+      expect(translate(language, 'voice.blockDevBuild')).toMatch(
+        namesTheAlternative[language],
+      );
+    }
   });
 
   /**

@@ -14,7 +14,18 @@ import {
   asOfSummary,
   AS_OF_PRESETS,
 } from './scheduled';
+import { translate, type StringKey } from '../../i18n';
 import type { RiskFlag } from '../../types/contracts/risk';
+
+/**
+ * The real English catalogue, not a stub.
+ *
+ * Every expectation below is unchanged from before B20's second slice, which is
+ * the assertion that matters: routing these strings through the catalogue did
+ * not alter a word of what the control says in English.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate('en', key, values);
 
 function flag(overrides: Partial<RiskFlag> = {}): RiskFlag {
   return {
@@ -104,38 +115,44 @@ describe('asOfSummary', () => {
   const now = Date.parse('2026-10-10T12:00:00Z');
 
   it('says "Live" at the present, with no instant to read', () => {
-    expect(asOfSummary(0, [flag(), flag()], now)).toBe('Live · 2 flags');
+    expect(asOfSummary(tr, 0, [flag(), flag()], now)).toBe('Live · 2 flags');
   });
 
   it('counts one flag in the singular', () => {
-    expect(asOfSummary(0, [flag()], now)).toBe('Live · 1 flag');
+    expect(asOfSummary(tr, 0, [flag()], now)).toBe('Live · 1 flag');
   });
 
   it('counts the scheduled ones once the map is looking forward', () => {
     const flags = [flag(), flag({ validFrom: '2026-10-11T04:00:00Z' })];
-    expect(asOfSummary(24, flags, now)).toMatch(/2 flags, 1 scheduled$/);
+    expect(asOfSummary(tr, 24, flags, now)).toMatch(/2 flags, 1 scheduled$/);
   });
 
   it('does not mention scheduling when nothing ahead is scheduled', () => {
-    expect(asOfSummary(6, [flag()], now)).not.toContain('scheduled');
+    expect(asOfSummary(tr, 6, [flag()], now)).not.toContain('scheduled');
   });
 
   it('names the instant being shown, so the map is never silently in the future', () => {
-    expect(asOfSummary(24, [flag()], now)).toMatch(/^\w{3}/);
+    expect(asOfSummary(tr, 24, [flag()], now)).toMatch(/^\w{3}/);
   });
 
   it('never says "flags left" — this control looks forward, not only backward', () => {
     const flags = [flag({ validFrom: '2026-10-11T04:00:00Z' })];
     for (const { hours } of AS_OF_PRESETS) {
-      expect(asOfSummary(hours, flags, now)).not.toContain('left');
+      expect(asOfSummary(tr, hours, flags, now)).not.toContain('left');
     }
   });
 });
 
 describe('AS_OF_PRESETS', () => {
   it('starts at now and reaches tomorrow, because tomorrow is the beat', () => {
-    expect(AS_OF_PRESETS[0]).toEqual({ hours: 0, label: 'Now' });
-    expect(AS_OF_PRESETS.find(p => p.hours === 24)?.label).toBe('Tomorrow');
+    // The labels are catalogue keys since B20's second slice, so this asserts
+    // the key *and* the English behind it. Checking only the key would pass
+    // while "Tomorrow" said something else; checking only the text would pass
+    // while the preset row had lost its 24-hour stop.
+    expect(AS_OF_PRESETS[0]).toEqual({ hours: 0, label: 'asOf.now' });
+    expect(tr('asOf.now')).toBe('Now');
+    expect(AS_OF_PRESETS.find(p => p.hours === 24)?.label).toBe('asOf.tomorrow');
+    expect(tr('asOf.tomorrow')).toBe('Tomorrow');
   });
 
   it('is strictly increasing, so the row reads left to right as time', () => {

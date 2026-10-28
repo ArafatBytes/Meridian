@@ -33,7 +33,33 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
 import { ALERT_CHANNELS } from '../alerts/channels';
+import {
+  currentLanguage,
+  translate,
+  type StringKey,
+  type Translator,
+} from '../../i18n';
 import type { ZoneMeta } from './zones';
+
+/**
+ * The translator for everything on this path, read per call.
+ *
+ * It is a parameter on the pure functions so `alert.test.ts` can check the
+ * residue invariant in **both** languages -- the rule that nothing here
+ * composes a sentence about a place has to hold in each one, and a second
+ * language is exactly where a slip would hide. `presentZoneAlert` and the task
+ * reach for this one, because they run from a background wake with no render
+ * and no hook.
+ *
+ * One limit worth stating plainly: `meta.statement` is written by
+ * `backend/app/policy/framing.py` and arrives in English. A Bangla reader gets
+ * a Bangla title, a Bangla tier clause and an English statement between them.
+ * That is the honest half-measure -- the clauses carry corroboration and
+ * proximity, which is the part a reader can act on -- and finishing it is a
+ * backend change, noted in the review list at the top of `i18n/strings.ts`.
+ */
+export const zoneTr: Translator = (key, values) =>
+  translate(currentLanguage(), key, values);
 
 /**
  * How long before the same zone may alert again, in milliseconds.
@@ -56,8 +82,8 @@ export const ZONE_REALERT_AFTER_MS = 6 * 60 * 60 * 1000;
  * D05 made the confirmed/unconfirmed distinction visible on the map through fill
  * and ring style; a notification has no shape to vary, so it says it in words.
  */
-const CONFIRMED_CLAUSE = 'Confirmed by {n} independent sources.';
-const UNCONFIRMED_CLAUSE = 'Unconfirmed — a single source so far.';
+const CONFIRMED_CLAUSE: StringKey = 'zone.confirmedClause';
+const UNCONFIRMED_CLAUSE: StringKey = 'zone.unconfirmedClause';
 
 /**
  * The proximity clause. One string, no interpolation.
@@ -66,9 +92,9 @@ const UNCONFIRMED_CLAUSE = 'Unconfirmed — a single source so far.';
  * about a place, which is the thing this module does not do. The distance goes
  * in `data`, where the app can render it.
  */
-const APPROACH_CLAUSE = 'You are approaching this area.';
+const APPROACH_CLAUSE: StringKey = 'zone.approachClause';
 
-export const ZONE_ALERT_TITLE = 'Risk zone ahead';
+export const ZONE_ALERT_TITLE: StringKey = 'zone.alertTitle';
 
 export interface ZoneAlertText {
   title: string;
@@ -76,10 +102,13 @@ export interface ZoneAlertText {
 }
 
 /** The verification tier, in words. */
-export function sourceClause(meta: Pick<ZoneMeta, 'status' | 'sourceCount'>): string {
+export function sourceClause(
+  tr: Translator,
+  meta: Pick<ZoneMeta, 'status' | 'sourceCount'>,
+): string {
   return meta.status === 'confirmed'
-    ? CONFIRMED_CLAUSE.replace('{n}', String(meta.sourceCount))
-    : UNCONFIRMED_CLAUSE;
+    ? tr(CONFIRMED_CLAUSE, { n: meta.sourceCount })
+    : tr(UNCONFIRMED_CLAUSE);
 }
 
 /**
@@ -90,11 +119,13 @@ export function sourceClause(meta: Pick<ZoneMeta, 'status' | 'sourceCount'>): st
  * rather than being silently dropped: the person is near something flagged, and
  * saying so without detail beats saying nothing.
  */
-export function composeZoneAlert(meta: ZoneMeta): ZoneAlertText {
-  const parts = [meta.statement?.trim(), sourceClause(meta), APPROACH_CLAUSE].filter(
-    (part): part is string => Boolean(part),
-  );
-  return { title: ZONE_ALERT_TITLE, body: parts.join(' ') };
+export function composeZoneAlert(tr: Translator, meta: ZoneMeta): ZoneAlertText {
+  const parts = [
+    meta.statement?.trim(),
+    sourceClause(tr, meta),
+    tr(APPROACH_CLAUSE),
+  ].filter((part): part is string => Boolean(part));
+  return { title: tr(ZONE_ALERT_TITLE), body: parts.join(' ') };
 }
 
 /**
@@ -108,7 +139,7 @@ export function composeZoneAlert(meta: ZoneMeta): ZoneAlertText {
  * `getChannelId()` had no call sites at all.
  */
 export async function presentZoneAlert(meta: ZoneMeta): Promise<void> {
-  const { title, body } = composeZoneAlert(meta);
+  const { title, body } = composeZoneAlert(zoneTr, meta);
   await Notifications.scheduleNotificationAsync({
     content: {
       title,

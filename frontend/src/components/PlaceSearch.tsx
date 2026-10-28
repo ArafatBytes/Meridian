@@ -12,6 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStyles } from '../theme/useStyles';
 import type { Palette } from '../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT, type StringKey } from '../i18n';
 import { fontFamily, radius, space, type } from '../theme/type';
 import { lift } from '../theme/surfaces';
 import { geoService } from '../services/geo.service';
@@ -62,13 +64,14 @@ interface ChipStyle {
 const methodChip = (
   t: Palette,
 ): Record<Exclude<GeoMethod, 'unresolved'>, ChipStyle> => ({
-  gazetteer: { label: 'From our Dhaka gazetteer', colour: t.ok, icon: 'book-outline' },
-  llm_gazetteer: { label: 'Inferred by AI', colour: t.info, icon: 'sparkles-outline' },
-  nominatim: { label: 'From a map service', colour: t.info, icon: 'globe-outline' },
+  gazetteer: { label: 'place.gazetteer', colour: t.ok, icon: 'book-outline' },
+  llm_gazetteer: { label: 'place.llm', colour: t.info, icon: 'sparkles-outline' },
+  nominatim: { label: 'place.nominatim', colour: t.info, icon: 'globe-outline' },
 });
 
 export default function PlaceSearch({ onResolved, placeholder }: PlaceSearchProps) {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -120,7 +123,7 @@ export default function PlaceSearch({ onResolved, placeholder }: PlaceSearchProp
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={submit}
-          placeholder={placeholder ?? 'Mirpur 10 golchattar'}
+          placeholder={placeholder ?? tr('place.placeholder')}
           placeholderTextColor={t.textFaint}
           returnKeyType="search"
           autoCorrect={false}
@@ -129,7 +132,12 @@ export default function PlaceSearch({ onResolved, placeholder }: PlaceSearchProp
         {busy ? (
           <ActivityIndicator size="small" color={t.textSoft} />
         ) : query.length > 0 ? (
-          <TouchableOpacity onPress={clear} hitSlop={8}>
+          <TouchableOpacity
+            onPress={clear}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={tr('place.clearAria')}
+          >
             <Ionicons name="close-circle" size={18} color={t.textFaint} />
           </TouchableOpacity>
         ) : null}

@@ -22,8 +22,6 @@ import {
   bearingBetween,
   bearingDelta,
   cumulativeDistances,
-  formatDistance,
-  formatDuration,
   hasArrived,
   initialProgress,
   locate,
@@ -507,27 +505,8 @@ describe('hasArrived', () => {
   });
 });
 
-describe('formatting', () => {
-  it('rounds metres to ten, because a phone cannot tell you 237', () => {
-    expect(formatDistance(237)).toBe('240 m');
-    expect(formatDistance(4)).toBe('0 m');
-  });
-
-  it('switches to kilometres with one decimal, then none', () => {
-    expect(formatDistance(1500)).toBe('1.5 km');
-    expect(formatDistance(12_400)).toBe('12 km');
-  });
-
-  it('never prints a zero-minute duration', () => {
-    expect(formatDuration(0)).toBe('<1 min');
-    expect(formatDuration(30)).toBe('<1 min');
-  });
-
-  it('prints minutes, then hours and minutes', () => {
-    expect(formatDuration(600)).toBe('10 min');
-    expect(formatDuration(4500)).toBe('1 h 15 min');
-  });
-});
+// `describe('formatting')` moved to `i18n/duration.test.ts`, with the two
+// formatters it covered. The same four cases, asserting the same English.
 
 
 describe('stepAt', () => {

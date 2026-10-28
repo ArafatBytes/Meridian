@@ -38,9 +38,11 @@ import { ESCALATION_LADDER } from './escalation';
 export const SERVER_GRACE_MINUTES = 10;
 
 /** What a chip offers. `minutes` of `null` is "accept the route's own ETA". */
+import type { StringKey } from '../../i18n/strings';
+
 export interface DeadlineChoice {
   /** The chip's label. Short enough to fit four across a phone. */
-  label: string;
+  label: StringKey;
   /** Minutes from now, or null for the server's default. */
   minutes: number | null;
 }
@@ -68,10 +70,10 @@ export const MIN_CHOICE_MINUTES = 2;
  * leash arriving early.
  */
 export const DEADLINE_CHOICES: readonly DeadlineChoice[] = [
-  { label: 'Route ETA', minutes: null },
-  { label: '1 hr', minutes: 60 },
-  { label: '30 min', minutes: 30 },
-  { label: '2 min', minutes: MIN_CHOICE_MINUTES },
+  { label: 'mapUi.deadlineEta', minutes: null },
+  { label: 'mapUi.deadline1hr', minutes: 60 },
+  { label: 'mapUi.deadline30min', minutes: 30 },
+  { label: 'mapUi.deadline2min', minutes: MIN_CHOICE_MINUTES },
 ];
 
 /**

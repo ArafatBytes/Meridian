@@ -23,7 +23,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
 import { supabase } from '../../lib/supabase';
 import { crimeService } from '../../services/crime.service';
-import { reportStatusLabel } from '../../types/contracts/crime';
+// `reportStatusLabel` is no longer imported here: `statusLabel` wraps it and
+// adds the reader's language, and keeping both available invites the untranslated
+// one back in. The palette is `t`, so the translator is `tr`.
+import { crimeLabel, statusLabel, monthShort, useT } from '../../i18n';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -49,6 +52,7 @@ interface Report {
 
 const ReportsScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [reports, setReports] = useState<Report[]>([]);
@@ -76,7 +80,7 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
       } = await supabase.auth.getUser();
 
       if (userError || !user) {
-        setError('User not authenticated');
+        setError(tr('reports.notAuthenticated'));
         setReports([]);
         return;
       }
@@ -84,7 +88,7 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
       const data = await crimeService.getUserReports(user.id);
       setReports(data);
     } catch (err: any) {
-      setError(err.message || 'Failed to load reports');
+      setError(err.message || tr('reports.loadFailed'));
       setReports([]);
     } finally {
       setLoading(false);
@@ -110,28 +114,15 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
     const hour12 = hour24 % 12 || 12;
     const ampm = hour24 >= 12 ? 'PM' : 'AM';
 
-    // Format month name
-    const monthNames = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    const monthName = monthNames[parseInt(month, 10) - 1];
+    // Through `monthShort` rather than a local array, so the report list, the
+    // report sheet and the SOS history cannot print three different months.
+    const monthName = monthShort(tr, parseInt(month, 10));
 
     return `${monthName} ${parseInt(day, 10)}, ${year}, ${hour12}:${minutes} ${ampm}`;
   };
 
   const truncateLocation = (location: string, maxLines: number = 2) => {
-    if (!location) return 'Location not specified';
+    if (!location) return tr('reports.noLocation');
     // Estimate ~40 characters per line
     const maxLength = maxLines * 40;
     if (location.length <= maxLength) return location;
@@ -166,10 +157,26 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
       onPress={() =>
         navigation.navigate('ReportDetails', { reportId: item.id })
       }
+      // B19. One label for the whole card. Read element by element it announces
+      // as a category, a status pill, a title and a date with no indication
+      // that the four belong together or that the card is tappable at all.
+      accessibilityRole="button"
+      accessibilityLabel={tr('reports.cardAria', {
+        // The readable category, not the raw enum value: this string is read
+        // aloud, and "harassment" spoken as a database token is worse than
+        // nothing in the language the rest of the sentence is in.
+        category: crimeLabel(tr, item.category),
+        status: statusLabel(tr, item.status),
+        title: item.title,
+      })}
+      accessibilityHint={tr('reports.cardHint')}
     >
       <View style={styles.reportHeader}>
         <View style={styles.categoryBadge}>
-          <Text style={styles.categoryText}>{item.category.toUpperCase()}</Text>
+          {/* No `toUpperCase()`: Bangla has no capital letters, and calling it
+              on Bangla text returns it unchanged while silently shouting the
+              English. The badge's own `textTransform` handles the English. */}
+          <Text style={styles.categoryText}>{crimeLabel(tr, item.category)}</Text>
         </View>
         <View
           style={[
@@ -177,9 +184,7 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
             { backgroundColor: getStatusColor(item.status) },
           ]}
         >
-          <Text style={styles.statusText}>
-            {reportStatusLabel(item.status)}
-          </Text>
+          <Text style={styles.statusText}>{statusLabel(tr, item.status)}</Text>
         </View>
       </View>
 
@@ -213,10 +218,12 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <Text style={styles.title}>My Reports</Text>
+        <Text style={styles.title}>{tr('reports.title')}</Text>
         <TouchableOpacity
           style={styles.addButton}
           onPress={() => navigation.navigate('AddReport')}
+          accessibilityRole="button"
+          accessibilityLabel={tr('reports.addAria')}
         >
           <Ionicons name="add" size={24} color={t.onBrand} />
         </TouchableOpacity>
@@ -224,8 +231,8 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
 
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={t.brand} />
-          <Text style={styles.loadingText}>Loading reports...</Text>
+          <ActivityIndicator size="large" color={t.brandInk} />
+          <Text style={styles.loadingText}>{tr('reports.loading')}</Text>
         </View>
       ) : (
         <FlatList
@@ -241,7 +248,7 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
               refreshing={refreshing}
               onRefresh={onRefresh}
               colors={[t.brand]}
-              tintColor={t.brand}
+              tintColor={t.brandInk}
             />
           }
           ListEmptyComponent={
@@ -252,12 +259,12 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
                 color={t.textFaint}
               />
               <Text style={styles.emptyText}>
-                {error ? error : 'No reports yet'}
+                {error ? error : tr('reports.empty')}
               </Text>
               <Text style={styles.emptySubtext}>
                 {error
-                  ? 'Pull down to refresh'
-                  : 'Tap + to report a crime in your area'}
+                  ? tr('reports.pullToRefresh')
+                  : tr('reports.emptyHint')}
               </Text>
             </View>
           }

@@ -32,6 +32,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { useTheme, type ThemePreference } from '../../theme/ThemeProvider';
 import { useBlurProps, useHasBlur } from './BlurTarget';
 import { useAnimatedValue } from './useAnimatedValue';
@@ -51,6 +53,7 @@ export interface ThemeToggleProps {
 
 export const ThemeToggle: React.FC<ThemeToggleProps> = ({ size = 40, color }) => {
   const { t, isDark, toggle, preference, radius } = useTheme();
+  const tr = useT();
   const blurProps = useBlurProps();
   const hasBlur = useHasBlur();
   const tint = color ?? t.text;
@@ -89,7 +92,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ size = 40, color }) =>
       }}
       accessibilityRole="switch"
       accessibilityState={{ checked: isDark }}
-      accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      accessibilityLabel={isDark ? tr('theme.toLight') : tr('theme.toDark')}
       hitSlop={8}
       style={[
         styles.round,
@@ -219,12 +222,13 @@ export const ThemeChoice: React.FC = () => {
             }}
             accessibilityRole="radio"
             accessibilityState={{ selected: active }}
+            accessibilityLabel={option.label}
             style={[styles.segmentItem, { paddingVertical: space.sm }]}
           >
             <Ionicons
               name={option.icon as never}
               size={14}
-              color={active ? t.brand : t.textFaint}
+              color={active ? t.brandInk : t.textFaint}
             />
             <Text style={[type.label, styles.segmentLabel, { color: active ? t.text : t.textFaint }]}>
               {option.label}

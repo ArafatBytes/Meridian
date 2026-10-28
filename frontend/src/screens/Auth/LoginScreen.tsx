@@ -43,6 +43,8 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { onGradient } from '../../theme/type';
 import { Aurora, Glass, Reveal, Pressable3D, ThemeToggle } from '../../components/motion';
 import { Field } from '../../components/Field';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import LoadingScreen from './LoadingScreen';
 
 // @ts-ignore - generated types fight `style` in this RN version
@@ -56,6 +58,7 @@ interface Props {
 
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g, type, space, radius } = useTheme();
+  const tr = useT();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -76,22 +79,22 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     setPasswordError('');
 
     if (!email) {
-      setEmailError('Email is required');
+      setEmailError(tr('auth.errEmailRequired'));
       return;
     }
 
     if (!validateEmail(email)) {
-      setEmailError('Invalid email format');
+      setEmailError(tr('auth.errEmailFormat'));
       return;
     }
 
     if (!password) {
-      setPasswordError('Password is required');
+      setPasswordError(tr('auth.errPasswordRequired'));
       return;
     }
 
     if (password.length < 8) {
-      setPasswordError('Password must be at least 8 characters');
+      setPasswordError(tr('auth.errPasswordShort'));
       return;
     }
 
@@ -165,10 +168,10 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons name="shield-checkmark" size={30} color="#FFFFFF" />
               </Grad>
               <Text style={[type.hero, { color: t.text, marginTop: space.lg }]}>
-                Welcome back
+                {tr('auth.loginTitle')}
               </Text>
               <Text style={[type.body, { color: t.textSoft, marginTop: space.xs }]}>
-                Sign in to continue
+                {tr('auth.loginSubtitle')}
               </Text>
             </View>
           </Reveal>
@@ -176,8 +179,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           <Reveal index={1}>
             <Glass padding={space.lg} radius={radius.sheet} elevated>
               <Field
-                label="Email"
-                placeholder="you@example.com"
+                label={tr('auth.email')}
+                placeholder={tr('auth.emailPlaceholder')}
                 value={email}
                 onChangeText={text => {
                   setEmail(text);
@@ -190,8 +193,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               />
 
               <Field
-                label="Password"
-                placeholder="At least 8 characters"
+                label={tr('auth.password')}
+                placeholder={tr('auth.passwordPlaceholder')}
                 value={password}
                 onChangeText={text => {
                   setPassword(text);
@@ -207,14 +210,14 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   style={[
                     type.small,
                     styles.serverError,
-                    { color: t.danger, marginBottom: space.md },
+                    { color: t.dangerInk, marginBottom: space.md },
                   ]}
                 >
                   {error}
                 </Text>
               ) : null}
 
-              <Pressable3D onPress={handleLogin} tilt={3} accessibilityLabel="Log in">
+              <Pressable3D onPress={handleLogin} tilt={3} accessibilityLabel={tr('auth.login')}>
                 <Grad
                   colors={g.aurora}
                   start={{ x: 0, y: 0 }}
@@ -222,7 +225,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   style={[styles.button, { borderRadius: radius.md, padding: space.md }]}
                 >
                   <Text style={[type.bodyStrong, onGradient, styles.buttonText]}>
-                    Log in
+                    {tr('auth.login')}
                   </Text>
                 </Grad>
               </Pressable3D>
@@ -233,10 +236,16 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
             <Pressable
               style={[styles.secondary, { marginTop: space.xl }]}
               onPress={() => navigation.navigate('Register')}
+              accessibilityRole="link"
+              // The visible text is a sentence with a link inside it, which a
+              // reader flattens into one run. The label states the action.
+              accessibilityLabel={tr('auth.signUpAria')}
             >
               <Text style={[type.small, { color: t.textSoft }]}>
-                Don't have an account?{' '}
-                <Text style={[type.bodyStrong, { color: t.brand }]}>Sign up</Text>
+                {tr('auth.noAccount')}{' '}
+                <Text style={[type.bodyStrong, { color: t.brandInk }]}>
+                  {tr('auth.signUp')}
+                </Text>
               </Text>
             </Pressable>
           </Reveal>

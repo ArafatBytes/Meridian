@@ -163,6 +163,11 @@ export const Dialog: React.FC<DialogProps> = ({
                 action.onPress?.();
               }}
               accessibilityRole="button"
+              // The action's own label. Every dialog in the app renders through
+              // here, so without this a reader gets a button whose name is
+              // whatever `Text` happens to be inside it -- which works, until a
+              // stacked action puts an icon first and the name becomes the icon.
+              accessibilityLabel={action.label}
               style={[
                 styles.button,
                 stacked && styles.buttonStacked,

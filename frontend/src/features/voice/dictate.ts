@@ -40,7 +40,19 @@
 
 import { Platform } from 'react-native';
 
+import { currentLanguage, translate, type StringKey } from '../../i18n';
 import { getRecognizer } from './recognizer';
+
+/**
+ * The language is read per call, not per module.
+ *
+ * `dictateOnce` runs from a button handler rather than a render, so there is no
+ * hook to use -- the same position `smsFallback` is in. Reading it inside the
+ * function matters: a module-level translator would capture the language at
+ * import and keep answering in it after a switch.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate(currentLanguage(), key, values);
 
 export interface DictationResult {
   transcript: string;
@@ -70,7 +82,7 @@ const TIMEOUT_MS = 15_000;
  */
 export async function dictateOnce(): Promise<DictationResult> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
-    throw new Error('Dictation is only available on Android and iOS.');
+    throw new Error(tr('dictate.platform'));
   }
   // Before every other check, because they are all methods on this object, and
   // in Expo Go there is no object. See `recognizer.ts`.
@@ -82,7 +94,7 @@ export async function dictateOnce(): Promise<DictationResult> {
     );
   }
   if (!recognizer.isRecognitionAvailable()) {
-    throw new Error('This phone has no speech recogniser available.');
+    throw new Error(tr('dictate.noRecogniser'));
   }
   // The same refusal the listener makes, for the same reason:
   // `requiresOnDeviceRecognition` is silently ignored on a device that cannot do
@@ -96,7 +108,7 @@ export async function dictateOnce(): Promise<DictationResult> {
 
   const permission = await recognizer.requestPermissionsAsync();
   if (!permission.granted) {
-    throw new Error('Microphone access is needed to dictate a phrase.');
+    throw new Error(tr('dictate.micDenied'));
   }
 
   return new Promise<DictationResult>((resolve, reject) => {
@@ -182,7 +194,7 @@ export async function dictateOnce(): Promise<DictationResult> {
         recordingOptions: { persist: false },
       });
     } catch (problem: any) {
-      fail(problem?.message ?? 'Could not start the recogniser.');
+      fail(problem?.message ?? tr('dictate.couldNotStart'));
     }
   });
 }

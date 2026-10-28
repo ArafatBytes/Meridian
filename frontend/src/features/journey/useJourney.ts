@@ -29,6 +29,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { currentLanguage, translate } from '../../i18n';
 import { isAwaitingAnswer } from './deadline';
 import {
   journeyService,
@@ -137,7 +138,10 @@ export function useJourney(): UseJourney {
         // Not rethrown. See the note at the top of this file: the route still
         // works, and the screen says the journey was not recorded.
         remember(null);
-        return { journey: null, error: e?.message || 'Could not record this journey.' };
+        return {
+          journey: null,
+          error: e?.message || translate(currentLanguage(), 'journey.couldNotRecord'),
+        };
       }
     },
     [remember],

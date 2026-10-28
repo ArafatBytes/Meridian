@@ -8,6 +8,7 @@ import * as SecureStore from 'expo-secure-store';
 import { supabase } from '../lib/supabase';
 import { API_BASE_URL, API_TIMEOUT, STORAGE_KEYS } from '../constants';
 import { ApiResponse, ApiError } from '../types';
+import { currentLanguage, translate } from '../i18n';
 
 class ApiService {
   private axiosInstance: AxiosInstance;
@@ -94,7 +95,7 @@ class ApiService {
 
             if (error || !accessToken) {
               throw new Error(
-                error?.message ?? 'Supabase could not refresh the session',
+                error?.message ?? translate(currentLanguage(), 'err.sessionExpired'),
               );
             }
 
@@ -143,17 +144,17 @@ class ApiService {
         message:
           (typeof body?.detail === 'string' ? body.detail : undefined) ||
           body?.message ||
-          'An error occurred',
+          translate(currentLanguage(), 'net.error'),
         statusCode: error.response.status,
         errors: body?.errors ?? body?.detail,
       };
     } else if (error.request) {
       return {
-        message: 'Network error. Please check your internet connection.',
+        message: translate(currentLanguage(), 'net.offline'),
       };
     } else {
       return {
-        message: error.message || 'An unexpected error occurred',
+        message: error.message || translate(currentLanguage(), 'net.unexpected'),
       };
     }
   }

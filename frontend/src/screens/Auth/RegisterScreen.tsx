@@ -42,6 +42,8 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { onGradient } from '../../theme/type';
 import { Aurora, Glass, Reveal, Pressable3D, ThemeToggle } from '../../components/motion';
 import { Field } from '../../components/Field';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import LoadingScreen from './LoadingScreen';
 
 // @ts-ignore - generated types fight `style` in this RN version
@@ -58,6 +60,7 @@ interface Props {
 
 const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g, type, space, radius } = useTheme();
+  const tr = useT();
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -76,29 +79,29 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
     const newErrors: Record<string, string> = {};
 
     if (!formData.fullName.trim()) {
-      newErrors.fullName = 'Full name is required';
+      newErrors.fullName = tr('auth.errNameRequired');
     }
 
     if (!formData.email.trim()) {
-      newErrors.email = 'Email is required';
+      newErrors.email = tr('auth.errEmailRequired');
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = 'Invalid email format';
+      newErrors.email = tr('auth.errEmailFormat');
     }
 
     if (!formData.phone.trim()) {
-      newErrors.phone = 'Phone number is required';
+      newErrors.phone = tr('auth.errPhoneRequired');
     } else if (!/^01[3-9]\d{8}$/.test(formData.phone)) {
-      newErrors.phone = 'Invalid Bangladesh phone number';
+      newErrors.phone = tr('auth.errPhoneFormat');
     }
 
     if (!formData.password) {
-      newErrors.password = 'Password is required';
+      newErrors.password = tr('auth.errPasswordRequired');
     } else if (formData.password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters';
+      newErrors.password = tr('auth.errPasswordShort');
     }
 
     if (formData.password !== formData.confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
+      newErrors.confirmPassword = tr('auth.errPasswordMismatch');
     }
 
     setErrors(newErrors);
@@ -188,10 +191,10 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                 <Ionicons name="shield-checkmark" size={30} color="#FFFFFF" />
               </Grad>
               <Text style={[type.hero, { color: t.text, marginTop: space.lg }]}>
-                Create account
+                {tr('auth.registerTitle')}
               </Text>
               <Text style={[type.body, { color: t.textSoft, marginTop: space.xs }]}>
-                Sign up to get started
+                {tr('auth.registerSubtitle')}
               </Text>
             </View>
           </Reveal>
@@ -199,8 +202,8 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
           <Reveal index={1}>
             <Glass padding={space.lg} radius={radius.sheet} elevated>
               <Field
-                label="Full name"
-                placeholder="Your full name"
+                label={tr('auth.fullName')}
+                placeholder={tr('auth.fullNamePlaceholder')}
                 value={formData.fullName}
                 onChangeText={text => updateField('fullName', text)}
                 error={errors.fullName}
@@ -208,8 +211,8 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               />
 
               <Field
-                label="Email"
-                placeholder="you@example.com"
+                label={tr('auth.email')}
+                placeholder={tr('auth.emailPlaceholder')}
                 value={formData.email}
                 onChangeText={text => updateField('email', text)}
                 error={errors.email}
@@ -220,7 +223,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
               <Field
                 // The format is stated up front rather than enforced silently.
-                label="Phone number"
+                label={tr('auth.phone')}
                 placeholder="01XXXXXXXXX"
                 value={formData.phone}
                 onChangeText={text => updateField('phone', text)}
@@ -230,8 +233,8 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               />
 
               <Field
-                label="Password"
-                placeholder="At least 8 characters"
+                label={tr('auth.password')}
+                placeholder={tr('auth.passwordPlaceholder')}
                 value={formData.password}
                 onChangeText={text => updateField('password', text)}
                 error={errors.password}
@@ -240,8 +243,8 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               />
 
               <Field
-                label="Confirm password"
-                placeholder="Type it again"
+                label={tr('auth.confirmPassword')}
+                placeholder={tr('auth.confirmPasswordPlaceholder')}
                 value={formData.confirmPassword}
                 onChangeText={text => updateField('confirmPassword', text)}
                 error={errors.confirmPassword}
@@ -254,7 +257,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   style={[
                     type.small,
                     styles.serverError,
-                    { color: t.danger, marginBottom: space.md },
+                    { color: t.dangerInk, marginBottom: space.md },
                   ]}
                 >
                   {error}
@@ -264,7 +267,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               <Pressable3D
                 onPress={handleRegister}
                 tilt={3}
-                accessibilityLabel="Create account"
+                accessibilityLabel={tr('auth.register')}
               >
                 <Grad
                   colors={g.aurora}
@@ -273,7 +276,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   style={[styles.button, { borderRadius: radius.md, padding: space.md }]}
                 >
                   <Text style={[type.bodyStrong, onGradient, styles.buttonText]}>
-                    Create account
+                    {tr('auth.register')}
                   </Text>
                 </Grad>
               </Pressable3D>
@@ -284,10 +287,14 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
             <Pressable
               style={[styles.secondary, { marginTop: space.xl }]}
               onPress={() => navigation.goBack()}
+              accessibilityRole="link"
+              accessibilityLabel={tr('auth.loginAria')}
             >
               <Text style={[type.small, { color: t.textSoft }]}>
-                Already have an account?{' '}
-                <Text style={[type.bodyStrong, { color: t.brand }]}>Log in</Text>
+                {tr('auth.haveAccount')}{' '}
+                <Text style={[type.bodyStrong, { color: t.brandInk }]}>
+                  {tr('auth.login')}
+                </Text>
               </Text>
             </Pressable>
           </Reveal>

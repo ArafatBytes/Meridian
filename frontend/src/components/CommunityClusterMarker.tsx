@@ -51,6 +51,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../i18n';
 import { useTheme } from '../theme/ThemeProvider';
 import { useStyles } from '../theme/useStyles';
 import type { Palette } from '../theme/palette';
@@ -71,6 +73,7 @@ const CommunityClusterMarkerComponent: React.FC<CommunityClusterMarkerProps> = (
   onPress,
 }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const corroborated = isCorroboratedCluster(cluster);
 
@@ -96,27 +99,31 @@ const CommunityClusterMarkerComponent: React.FC<CommunityClusterMarkerProps> = (
   // "2 of 3 reports" would be wrong -- `reportCount` is the total and
   // `reporterCount` the distinct people. Spelling out both is what stops ten
   // reports from two accounts reading as ten witnesses.
-  const people = cluster.reporterCount === 1 ? 'person' : 'people';
+  const people =
+    cluster.reporterCount === 1
+      ? tr('marker.clusterOnePerson')
+      : tr('marker.clusterPeople', { count: cluster.reporterCount });
   const extra =
     cluster.reportCount > cluster.reporterCount
-      ? ` from ${cluster.reportCount} reports`
+      ? tr('marker.clusterFromReports', { count: cluster.reportCount })
       : '';
+  const tier = corroborated
+    ? tr('marker.clusterCorroborated', { count: cluster.reporterCount })
+    : tr('marker.clusterUncorroborated', { count: cluster.reporterCount });
 
   return (
     <Marker
       coordinate={{ latitude: cluster.lat, longitude: cluster.lon }}
       title={title}
-      description={`${cluster.reporterCount} ${people}${extra} · ${
-        corroborated ? 'independently corroborated' : 'not yet corroborated'
+      description={`${people}${extra} · ${
+        corroborated
+          ? tr('marker.clusterCorroboratedShort')
+          : tr('marker.clusterUncorroboratedShort')
       }`}
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracking}
       onPress={() => onPress(cluster)}
-      accessibilityLabel={`Community reports. ${title} ${
-        corroborated
-          ? `Independently corroborated by ${cluster.reporterCount} people.`
-          : `Reported by ${cluster.reporterCount} people, not yet corroborated.`
-      }`}
+      accessibilityLabel={tr('marker.clusterAria', { statement: title, tier })}
     >
       <View
         onLayout={settle}
@@ -130,7 +137,7 @@ const CommunityClusterMarkerComponent: React.FC<CommunityClusterMarkerProps> = (
         ]}
       >
         <Text
-          style={[styles.label, { color: corroborated ? t.onBrand : t.accent }]}
+          style={[styles.label, { color: corroborated ? t.onBrand : t.accentInk }]}
           allowFontScaling={false}
         >
           {/* The reporter count, not the report count. It is the number that decided

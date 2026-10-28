@@ -11,6 +11,7 @@
  * reports. The state machine lives there, and it should be one place.
  */
 import apiService from './api.service';
+import { currentLanguage, translate, type StringKey } from '../i18n';
 
 export type GdState = 'draft' | 'ready_to_file';
 
@@ -53,38 +54,57 @@ export interface GdDraft {
   created_at: string;
 }
 
-/** Where else this report can go. Real national numbers; nothing from the CSV. */
+/**
+ * The language, read per call.
+ *
+ * A service is not a component, so there is no hook here -- the same position
+ * `smsFallback` and `dictate` are in. Reading the language inside each call
+ * rather than once at module scope is what makes a switch take effect without
+ * a reload.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate(currentLanguage(), key, values);
+
+
+/**
+ * Where else this report can go. Real national numbers; nothing from the CSV.
+ *
+ * `label` and `reason` are catalogue keys rather than English, because a person
+ * deciding which of three helplines to ring is reading them, and this list is
+ * rendered on the one screen in the app that is bilingual on purpose. The
+ * numbers are not translated: 999 is 999.
+ */
 export interface Channel {
-  label: string;
+  label: StringKey;
   number: string;
-  reason: string;
+  reason: StringKey;
 }
 
 const EMERGENCY: Channel = {
-  label: 'National Emergency Service',
+  label: 'channel.emergency',
   number: '999',
-  reason: 'If it is happening now, or anyone is hurt',
+  reason: 'channel.emergencyReason',
 };
 
 const CHANNELS_BY_CATEGORY: Record<string, Channel[]> = {
   harassment: [
     EMERGENCY,
     {
-      label: 'Violence against women and children',
+      label: 'channel.vawc',
       number: '109',
-      reason: 'The national helpline',
+      reason: 'channel.vawcReason',
     },
     {
-      label: 'Police Cyber Support for Women',
+      label: 'channel.cyberWomen',
       number: '01320-000888',
-      reason: 'If any of it happened online',
+      reason: 'channel.cyberWomenReason',
     },
   ],
   fraud: [
     {
-      label: 'CID Cyber Police Centre',
+      label: 'channel.cid',
       number: '01320010148',
-      reason: 'Online fraud and cybercrime',
+      reason: 'channel.cidReason',
     },
     EMERGENCY,
   ],
@@ -93,9 +113,9 @@ const CHANNELS_BY_CATEGORY: Record<string, Channel[]> = {
 const DEFAULT_CHANNELS: Channel[] = [
   EMERGENCY,
   {
-    label: 'Online GD help line',
+    label: 'channel.onlineGd',
     number: '01320001428',
-    reason: 'If the police app will not let you register or submit',
+    reason: 'channel.onlineGdReason',
   },
 ];
 
@@ -150,7 +170,7 @@ class CaseworkService {
       if (statusOf(error) === 404) {
         return null;
       }
-      throw new Error(messageOf(error, 'Could not load the General Diary draft.'));
+      throw new Error(messageOf(error, tr('err.gdLoad')));
     }
   }
 
@@ -165,10 +185,7 @@ class CaseworkService {
       return response as unknown as GdDraft;
     } catch (error: any) {
       throw new Error(
-        messageOf(
-          error,
-          'Could not write the General Diary right now. Nothing was saved — try again when you have a connection.',
-        ),
+        messageOf(error, tr('err.gdWrite')),
       );
     }
   }
@@ -184,7 +201,7 @@ class CaseworkService {
       );
       return response as unknown as GdDraft;
     } catch (error: any) {
-      throw new Error(messageOf(error, 'Could not save your changes.'));
+      throw new Error(messageOf(error, tr('err.gdSave')));
     }
   }
 
@@ -202,7 +219,7 @@ class CaseworkService {
       return response as unknown as GdDraft;
     } catch (error: any) {
       throw new Error(
-        messageOf(error, 'Could not approve this General Diary. Reload and try again.'),
+        messageOf(error, tr('err.gdApprove')),
       );
     }
   }
@@ -216,7 +233,7 @@ class CaseworkService {
       );
       return response as unknown as GdDraft;
     } catch (error: any) {
-      throw new Error(messageOf(error, 'Could not save the GD number.'));
+      throw new Error(messageOf(error, tr('err.gdNumber')));
     }
   }
 

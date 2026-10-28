@@ -42,6 +42,8 @@ import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { crimeLabel, useT, type StringKey } from '../../i18n';
 import { glassBar, glassSurface } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -67,17 +69,22 @@ interface Props {
  * often their phone buzzes. Four labelled steps describe the *consequence*, which
  * is the thing being chosen.
  */
-const SEVERITY_STEPS: readonly { value: number; label: string; hint: string }[] = [
-  { value: 20, label: 'Everything', hint: 'Including minor delays' },
-  { value: 40, label: 'Moderate and above', hint: 'The default' },
-  { value: 60, label: 'Serious only', hint: 'Fewer alerts' },
-  { value: 80, label: 'Severe only', hint: 'Rarely' },
+const SEVERITY_STEPS: readonly {
+  value: number;
+  label: StringKey;
+  hint: StringKey;
+}[] = [
+  { value: 20, label: 'alerts.sev20', hint: 'alerts.sev20Hint' },
+  { value: 40, label: 'alerts.sev40', hint: 'alerts.sev40Hint' },
+  { value: 60, label: 'alerts.sev60', hint: 'alerts.sev60Hint' },
+  { value: 80, label: 'alerts.sev80', hint: 'alerts.sev80Hint' },
 ];
 
 const QUIET_NIGHT = { start: 22, end: 7 };
 
 const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [prefs, setPrefs] = useState<AlertPreferences | null>(null);
@@ -105,10 +112,8 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
       setHistory(past);
     } catch (error: any) {
       showDialog({
-        title: 'Could not load your alert settings',
-        message:
-          error?.message
-          ?? 'The server did not answer. Your settings are unchanged.',
+        title: tr('alerts.loadFailed'),
+        message: error?.message ?? tr('alerts.loadFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -139,10 +144,8 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
     } catch (error: any) {
       setPrefs(previous);
       showDialog({
-        title: 'That change was not saved',
-        message:
-          error?.message
-          ?? 'The server rejected it. The setting is back as it was.',
+        title: tr('alerts.saveFailed'),
+        message: error?.message ?? tr('alerts.saveFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -161,17 +164,14 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
     // alert, and they draw on the same hourly budget as alerts about things
     // actually happening now.
     showDialog({
-      title: 'Turn on historical alerts?',
-      message:
-        'These are long-term patterns, not events happening now. They cover large '
-        + 'areas, there are many of them, and they share your hourly alert limit '
-        + 'with alerts about live incidents.',
+      title: tr('alerts.chronicConfirmTitle'),
+      message: tr('alerts.chronicConfirmMessage'),
       tone: 'warn',
       icon: 'time-outline',
       actions: [
-        { label: 'Leave it off' },
+        { label: tr('alerts.leaveOff') },
         {
-          label: 'Turn on',
+          label: tr('alerts.turnOn'),
           primary: true,
           onPress: () => update({ chronic_alerts: true }),
         },
@@ -192,10 +192,8 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
     const opened = await requestBackgroundDelivery();
     if (!opened) {
       showDialog({
-        title: 'Could not open that setting',
-        message:
-          'Open Settings, then Apps, then Meridian, then Battery, and choose '
-          + 'Unrestricted.',
+        title: tr('alerts.cannotOpenSetting'),
+        message: tr('alerts.cannotOpenSettingDetail'),
         tone: 'warn',
         icon: 'battery-charging-outline',
       });
@@ -217,7 +215,7 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
       // registered" from "rate cap reached" from "Expo rejected it", and
       // collapsing those into "failed" would throw away the diagnosis.
       showDialog({
-        title: result.sent > 0 ? 'Test alert sent' : 'Nothing sent',
+        title: tr(result.sent > 0 ? 'alerts.testSent' : 'alerts.testNothingSent'),
         message: result.detail,
         tone: result.sent > 0 ? 'info' : 'warn',
         icon: result.sent > 0 ? 'notifications-outline' : 'notifications-off-outline',
@@ -225,8 +223,8 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
       setHistory(await NotificationService.getHistory(20));
     } catch (error: any) {
       showDialog({
-        title: 'Could not send the test',
-        message: error?.message ?? 'The server did not answer.',
+        title: tr('alerts.testFailed'),
+        message: error?.message ?? tr('alerts.noAnswer'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -238,7 +236,7 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
   if (loading) {
     return (
       <View style={[styles.container, styles.centred]}>
-        <ActivityIndicator size="large" color={t.brand} />
+        <ActivityIndicator size="large" color={t.brandInk} />
       </View>
     );
   }
@@ -253,12 +251,17 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Alerts</Text>
+        <Text style={styles.headerTitle}>{tr('alerts.title')}</Text>
         <View style={styles.headerSpacer}>
-          {saving ? <ActivityIndicator size="small" color={t.brand} /> : null}
+          {saving ? <ActivityIndicator size="small" color={t.brandInk} /> : null}
         </View>
       </View>
 
@@ -270,8 +273,10 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
             preferences is pointless while push cannot be delivered at all. */}
         {problem ? (
           <View style={styles.problem}>
-            <Ionicons name="alert-circle" size={18} color={t.warn} />
-            <Text style={styles.problemText}>{problem}</Text>
+            <Ionicons name="alert-circle" size={18} color={t.warnInk} />
+            <Text style={styles.problemText}>
+              {tr(problem.key, problem.values)}
+            </Text>
           </View>
         ) : null}
 
@@ -289,52 +294,50 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
             style={styles.fixButton}
             onPress={onAllowBackground}
             accessibilityRole="button"
-            accessibilityLabel="Allow Meridian to run unrestricted"
+            accessibilityLabel={tr('alerts.allowBackgroundAria')}
           >
             <Ionicons name="battery-charging-outline" size={18} color={t.onBrand} />
-            <Text style={styles.fixButtonText}>Allow background delivery</Text>
+            <Text style={styles.fixButtonText}>{tr('alerts.allowBackground')}</Text>
           </TouchableOpacity>
         ) : null}
 
         {/* The honest limit. Stated first among the explanatory text because it
             is the one a user would otherwise assume the opposite of. */}
         <View style={styles.notice}>
-          <Ionicons name="information-circle-outline" size={18} color={t.info} />
+          <Ionicons name="information-circle-outline" size={18} color={t.infoInk} />
           <Text style={styles.noticeText}>
-            Alerts are based on where the app last had your location — Meridian does
-            not track you in the background, so it cannot warn you as you walk
-            toward something. Open the app to refresh your position.
+            {tr('alerts.locationNotice')}
             {locationMaxAgeHours
-              ? ` A position older than ${Math.round(locationMaxAgeHours)} hours is not used.`
+              ? tr('alerts.locationMaxAge', { hours: Math.round(locationMaxAgeHours) })
               : ''}
           </Text>
         </View>
 
-        <Text style={styles.sectionTitle}>What to alert me about</Text>
+        <Text style={styles.sectionTitle}>{tr('alerts.whatSection')}</Text>
 
         <Row
           icon="navigate-circle-outline"
-          title="Happening now"
-          subtitle="A road affected near where you last were"
+          title={tr('alerts.nowTitle')}
+          subtitle={tr('alerts.nowSubtitle')}
           value={prefs?.corridor_alerts ?? false}
           onChange={value => update({ corridor_alerts: value })}
         />
         <Row
           icon="time-outline"
-          title="Expected later today"
-          subtitle="Announced in advance — a road due to be blocked"
+          title={tr('alerts.laterTitle')}
+          subtitle={tr('alerts.laterSubtitle')}
           value={prefs?.scheduled_alerts ?? false}
           onChange={value => update({ scheduled_alerts: value })}
         />
         <Row
           icon="layers-outline"
-          title="Historical patterns"
-          subtitle="Long-term records, not live events. Off by default."
+          title={tr('alerts.chronicTitle')}
+          subtitle={tr('alerts.chronicSubtitle')}
           value={prefs?.chronic_alerts ?? false}
           onChange={onToggleChronic}
         />
 
-        <Text style={styles.sectionTitle}>How much is worth a buzz</Text>
+        <Text style={styles.sectionTitle}>{tr('alerts.severitySection')}</Text>
         <View style={styles.chips}>
           {SEVERITY_STEPS.map(step => {
             const active = prefs?.min_severity === step.value;
@@ -345,23 +348,33 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
                 onPress={() => update({ min_severity: step.value })}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active }}
+                // The chip draws a label and a hint as two separate `Text`
+                // nodes; without a label on the parent a reader announces them
+                // as two unrelated stops inside a radio with no name.
+                accessibilityLabel={tr('alerts.chipAria', {
+                  label: tr(step.label),
+                  hint: tr(step.hint),
+                })}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {step.label}
+                  {tr(step.label)}
                 </Text>
                 <Text style={[styles.chipHint, active && styles.chipHintActive]}>
-                  {step.hint}
+                  {tr(step.hint)}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
-        <Text style={styles.sectionTitle}>Quiet hours</Text>
+        <Text style={styles.sectionTitle}>{tr('alerts.quietSection')}</Text>
         <Row
           icon="moon-outline"
-          title={`Silence ${QUIET_NIGHT.start}:00 – ${QUIET_NIGHT.end}:00`}
-          subtitle="Dhaka time. Emergency SOS is never silenced."
+          title={tr('alerts.quietTitle', {
+            start: QUIET_NIGHT.start,
+            end: QUIET_NIGHT.end,
+          })}
+          subtitle={tr('alerts.quietSubtitle')}
           value={quietOn}
           onChange={value =>
             update(
@@ -376,10 +389,13 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
             setting, because it is one: the user cannot raise it. */}
         {systemCap !== null ? (
           <View style={styles.notice}>
-            <Ionicons name="shield-checkmark-outline" size={18} color={t.ok} />
+            <Ionicons name="shield-checkmark-outline" size={18} color={t.okInk} />
+            {/* Two keys rather than an `s`: a Bangla sentence does not
+                pluralise by appending a letter to the English noun. */}
             <Text style={styles.noticeText}>
-              At most {systemCap} alert{systemCap === 1 ? '' : 's'} per hour, whatever
-              happens. You can ask for fewer, never more.
+              {systemCap === 1
+                ? tr('alerts.capOne')
+                : tr('alerts.capMany', { count: systemCap })}
             </Text>
           </View>
         ) : null}
@@ -388,6 +404,9 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
           style={[styles.testButton, testing && styles.testButtonDisabled]}
           onPress={onTest}
           disabled={testing}
+          accessibilityRole="button"
+          accessibilityLabel={testing ? tr('alerts.testingAria') : tr('alerts.testAria')}
+          accessibilityState={{ disabled: testing, busy: testing }}
         >
           {testing ? (
             <ActivityIndicator size="small" color={t.onBrand} />
@@ -395,16 +414,13 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
             <Ionicons name="paper-plane-outline" size={18} color={t.onBrand} />
           )}
           <Text style={styles.testButtonText}>
-            {testing ? 'Sending…' : 'Send me a test alert'}
+            {testing ? tr('alerts.testing') : tr('alerts.test')}
           </Text>
         </TouchableOpacity>
 
-        <Text style={styles.sectionTitle}>Recent alerts</Text>
+        <Text style={styles.sectionTitle}>{tr('alerts.historySection')}</Text>
         {history.length === 0 ? (
-          <Text style={styles.empty}>
-            Nothing yet. Anything Meridian sends you will be listed here, including
-            why it was or was not delivered.
-          </Text>
+          <Text style={styles.empty}>{tr('alerts.historyEmpty')}</Text>
         ) : (
           history.map(entry => (
             <View key={`${entry.flag_id}-${entry.sent_at}`} style={styles.historyRow}>
@@ -426,7 +442,8 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
                     sent. The screen composes nothing about any place. */}
                 <Text style={styles.historyText}>{entry.body}</Text>
                 <Text style={styles.historyMeta}>
-                  {new Date(entry.sent_at).toLocaleString()} · {entry.category}
+                  {new Date(entry.sent_at).toLocaleString()} ·{' '}
+                  {crimeLabel(tr, entry.category)}
                   {entry.error ? ` · ${entry.error}` : ''}
                 </Text>
               </View>

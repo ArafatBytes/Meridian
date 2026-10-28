@@ -5,6 +5,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { MainTabParamList } from '../types';
 import { BlurTargetProvider, ClaimBlurTarget } from '../components/motion';
+import { useT } from '../i18n';
 import TabBar from './TabBar';
 
 // Import screens and navigators
@@ -136,6 +137,9 @@ const styles = StyleSheet.create({ fill: { flex: 1 } });
  *   slides out of the way, see `TabBar`.
  */
 const MainNavigator: React.FC = () => {
+  // The tab labels come from the navigator rather than from `TabBar`, so this
+  // is where they have to be translated -- `TabBar` only reads `tabBarLabel`.
+  const tr = useT();
   return (
     // Renders no view of its own — see `BlurTarget.tsx`. It is only here to be
     // *above* the bar, so the bar has a target to read.
@@ -172,7 +176,7 @@ const MainNavigator: React.FC = () => {
           name="Home"
           component={HomeTab}
           options={{
-            tabBarLabel: 'Home',
+            tabBarLabel: tr('tab.home'),
             tabBarIcon: HomeIcon,
           }}
         />
@@ -180,7 +184,7 @@ const MainNavigator: React.FC = () => {
           name="Map"
           component={MapTab}
           options={{
-            tabBarLabel: 'Map',
+            tabBarLabel: tr('tab.map'),
             tabBarIcon: MapIcon,
           }}
         />
@@ -188,7 +192,7 @@ const MainNavigator: React.FC = () => {
           name="Reports"
           component={ReportsTab}
           options={{
-            tabBarLabel: 'Reports',
+            tabBarLabel: tr('tab.reports'),
             tabBarIcon: ReportsIcon,
           }}
         />
@@ -196,7 +200,7 @@ const MainNavigator: React.FC = () => {
           name="Profile"
           component={ProfileTab}
           options={{
-            tabBarLabel: 'Profile',
+            tabBarLabel: tr('tab.profile'),
             tabBarIcon: ProfileIcon,
           }}
         />

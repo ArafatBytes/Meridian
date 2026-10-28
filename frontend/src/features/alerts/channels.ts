@@ -60,6 +60,8 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
+import { currentLanguage, translate, type StringKey } from '../../i18n';
+
 /**
  * The channel ids, as both sides spell them.
  *
@@ -82,9 +84,9 @@ export const ALL_CHANNEL_IDS: readonly AlertChannelId[] = Object.values(ALERT_CH
 interface ChannelSpec {
   id: AlertChannelId;
   /** Shown to the user in Android's notification settings. Read it as copy. */
-  name: string;
+  name: StringKey;
   /** Also shown there, under the name. Worth writing properly. */
-  description: string;
+  description: StringKey;
   importance: Notifications.AndroidImportance;
   vibrationPattern?: number[];
   /**
@@ -121,20 +123,16 @@ interface ChannelSpec {
 const CHANNELS: readonly ChannelSpec[] = [
   {
     id: ALERT_CHANNELS.RISK,
-    name: 'Road and route alerts',
-    description:
-      'Something affecting movement near where the app last had your location, ' +
-      'or expected later today.',
+    name: 'channelName.risk',
+    description: 'channelDesc.risk',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
     // No `sound`: that selects Android's default notification sound. See ChannelSpec.
   },
   {
     id: ALERT_CHANNELS.JOURNEY,
-    name: 'Journey check-ins',
-    description:
-      'Asks whether you arrived, when a journey you started passes the time you ' +
-      'gave it. One tap answers it.',
+    name: 'channelName.journey',
+    description: 'channelDesc.journey',
     importance: Notifications.AndroidImportance.HIGH,
     // Longer than the risk pattern and distinctly two-part, because this one is
     // meant to be recognisable in a pocket without looking: the whole feature is
@@ -146,10 +144,8 @@ const CHANNELS: readonly ChannelSpec[] = [
   },
   {
     id: ALERT_CHANNELS.SOS,
-    name: 'Emergency SOS',
-    description:
-      'An emergency alert you triggered, or one raised by someone who listed you ' +
-      'as their contact. Keep this on.',
+    name: 'channelName.sos',
+    description: 'channelDesc.sos',
     importance: Notifications.AndroidImportance.MAX,
     vibrationPattern: [0, 300, 500, 300, 500],
     // No `sound`: Android's default notification sound. See ChannelSpec for why
@@ -164,8 +160,8 @@ const CHANNELS: readonly ChannelSpec[] = [
   },
   {
     id: ALERT_CHANNELS.SYSTEM,
-    name: 'App status',
-    description: 'Delivery tests and occasional notices about the app itself.',
+    name: 'channelName.system',
+    description: 'channelDesc.system',
     importance: Notifications.AndroidImportance.LOW,
   },
 ];
@@ -186,11 +182,17 @@ const CHANNELS: readonly ChannelSpec[] = [
 export async function createAlertChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
 
+  // Read per call, not at import. This runs from `App.tsx`'s startup path and
+  // again whenever the language changes, and an upsert is the only way a name
+  // in Android's own settings list can be corrected -- so it has to be the
+  // language in force now, not the one the module was first loaded in.
+  const tr = (key: StringKey) => translate(currentLanguage(), key);
+
   await Promise.all(
     CHANNELS.map(channel =>
       Notifications.setNotificationChannelAsync(channel.id, {
-        name: channel.name,
-        description: channel.description,
+        name: tr(channel.name),
+        description: channel.description ? tr(channel.description) : undefined,
         importance: channel.importance,
         vibrationPattern: channel.vibrationPattern,
         enableVibrate: Boolean(channel.vibrationPattern),

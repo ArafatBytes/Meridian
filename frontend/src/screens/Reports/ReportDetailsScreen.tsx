@@ -24,7 +24,11 @@ import { fontFamily, radius, space, type } from '../../theme/type';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker, MAP_PROVIDER } from '../../components/MapComponent';
 import { crimeService } from '../../services/crime.service';
-import { reportStatusLabel } from '../../types/contracts/crime';
+// `statusLabel` and `crimeLabel` wrap the contract's own label tables and add
+// the reader's language; the untranslated versions are deliberately not
+// imported here any more.
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { crimeLabel, monthLong, statusLabel, useT } from '../../i18n';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -46,6 +50,7 @@ interface Props {
 
 const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t, g, mode } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { reportId } = route.params;
@@ -70,7 +75,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
         setPhotoUrl(await crimeService.getEvidencePhotoUrl(data.evidence_photo_path));
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to load report details');
+      setError(err.message || tr('detail.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -96,16 +101,14 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const handleWithdraw = () => {
     dialog.show({
-      title: 'Withdraw this report?',
-      message:
-        'This keeps your report but stops it counting toward what other people see on '
-        + 'the map. You can still delete it afterwards.',
+      title: tr('detail.withdrawTitle'),
+      message: tr('detail.withdrawMessage'),
       tone: 'warn',
       icon: 'eye-off-outline',
       actions: [
-        { label: 'Keep it' },
+        { label: tr('detail.keepIt') },
         {
-          label: 'Withdraw',
+          label: tr('detail.withdraw'),
           primary: true,
           onPress: async () => {
             try {
@@ -114,17 +117,16 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
                 // False is a legitimate answer, not an error: already withdrawn,
                 // already removed, or not yours. Re-reading says which.
                 dialog.show({
-                  title: 'Already withdrawn',
-                  message: 'This report is no longer on record.',
+                  title: tr('detail.alreadyWithdrawn'),
+                  message: tr('detail.alreadyWithdrawnDetail'),
                   icon: 'checkmark-circle-outline',
                 });
               }
               await fetchReportDetails();
             } catch (err: any) {
               dialog.show({
-                title: 'Could not withdraw it',
-                message:
-                  err.message || 'The server did not answer. Your report is unchanged.',
+                title: tr('detail.withdrawFailed'),
+                message: err.message || tr('detail.unchanged'),
                 tone: 'danger',
                 icon: 'cloud-offline',
               });
@@ -137,18 +139,16 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const handleDelete = () => {
     dialog.show({
-      title: 'Delete this report?',
+      title: tr('detail.deleteTitle'),
       // Names what is lost rather than asking "are you sure": the corroboration
       // is the part somebody would not think of, and it is not recoverable.
-      message:
-        'The report and anything it contributed to the map go for good. '
-        + 'This cannot be undone.',
+      message: tr('detail.deleteMessage'),
       tone: 'danger',
       icon: 'trash-outline',
       actions: [
-        { label: 'Keep it' },
+        { label: tr('detail.keepIt') },
         {
-          label: 'Delete',
+          label: tr('common.delete'),
           primary: true,
           onPress: async () => {
             try {
@@ -160,9 +160,8 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
               navigation.goBack();
             } catch (err: any) {
               dialog.show({
-                title: 'Could not delete it',
-                message:
-                  err.message || 'The server did not answer. Your report is unchanged.',
+                title: tr('detail.deleteFailed'),
+                message: err.message || tr('detail.unchanged'),
                 tone: 'danger',
                 icon: 'cloud-offline',
               });
@@ -186,22 +185,9 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
     const hour12 = hour24 % 12 || 12;
     const ampm = hour24 >= 12 ? 'PM' : 'AM';
 
-    // Format month name (full)
-    const monthNames = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    const monthName = monthNames[parseInt(month, 10) - 1];
+    // Through `monthLong`, for the same reason `ReportsScreen` goes through
+    // `monthShort`: one date, spelled one way, in whichever language.
+    const monthName = monthLong(tr, parseInt(month, 10));
 
     return `${monthName} ${parseInt(day, 10)}, ${year}, ${hour12}:${minutes} ${ampm}`;
   };
@@ -245,8 +231,8 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={t.brand} />
-        <Text style={styles.loadingText}>Loading report details...</Text>
+        <ActivityIndicator size="large" color={t.brandInk} />
+        <Text style={styles.loadingText}>{tr('detail.loading')}</Text>
       </View>
     );
   }
@@ -257,20 +243,24 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
         <MaterialCommunityIcons
           name="alert-circle-outline"
           size={64}
-          color={t.danger}
+          color={t.dangerInk}
         />
-        <Text style={styles.errorText}>{error || 'Report not found'}</Text>
+        <Text style={styles.errorText}>{error || tr('detail.notFound')}</Text>
         <TouchableOpacity
           style={styles.retryButton}
           onPress={fetchReportDetails}
+          accessibilityRole="button"
+          accessibilityLabel={tr('detail.retryAria')}
         >
-          <Text style={styles.retryButtonText}>Retry</Text>
+          <Text style={styles.retryButtonText}>{tr('common.retry')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('detail.goBackAria')}
         >
-          <Text style={styles.backButtonText}>Go Back</Text>
+          <Text style={styles.backButtonText}>{tr('detail.goBack')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -291,10 +281,12 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
         <TouchableOpacity
           style={styles.headerButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
         >
           <Ionicons name="arrow-back" size={24} color={t.onBrand} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Report Details</Text>
+        <Text style={styles.headerTitle}>{tr('detail.title')}</Text>
         <View style={styles.headerActions}>
           {/* Withdraw before delete, and only while the report is on record. The
               gentler action sits first because it is the one that keeps the
@@ -303,7 +295,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             <TouchableOpacity
               style={styles.headerButton}
               onPress={handleWithdraw}
-              accessibilityLabel="Withdraw this report"
+              accessibilityLabel={tr('detail.withdrawAria')}
             >
               <Ionicons name="eye-off-outline" size={24} color={t.onBrand} />
             </TouchableOpacity>
@@ -311,7 +303,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
           <TouchableOpacity
             style={styles.headerButton}
             onPress={handleDelete}
-            accessibilityLabel="Delete this report"
+            accessibilityLabel={tr('detail.deleteAria')}
           >
             <Ionicons name="trash-outline" size={24} color={t.onBrand} />
           </TouchableOpacity>
@@ -336,7 +328,10 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             {/* The `✓` was gated on `report.verified`, a column nothing could ever
                 set -- so it was a tick the UI promised and could not deliver. Both
                 the column and the badge are gone; see contracts/crime.ts. */}
-            {reportStatusLabel(report.status).toUpperCase()}
+            {/* No `toUpperCase()`: it would shout the English and leave the
+                Bangla as it is, so the badge would be inconsistent between
+                languages. The style owns the casing. */}
+            {statusLabel(tr, report.status)}
           </Text>
         </View>
 
@@ -346,13 +341,11 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             <MaterialCommunityIcons
               name={getCategoryIcon(report.category)}
               size={24}
-              color={t.brand}
+              color={t.brandInk}
             />
-            <Text style={styles.sectionTitle}>Category</Text>
+            <Text style={styles.sectionTitle}>{tr('detail.category')}</Text>
           </View>
-          <Text style={styles.categoryValue}>
-            {report.category.toUpperCase()}
-          </Text>
+          <Text style={styles.categoryValue}>{crimeLabel(tr, report.category)}</Text>
         </View>
 
         {/* Title Section */}
@@ -361,9 +354,9 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             <MaterialCommunityIcons
               name="text-box"
               size={24}
-              color={t.brand}
+              color={t.brandInk}
             />
-            <Text style={styles.sectionTitle}>Title</Text>
+            <Text style={styles.sectionTitle}>{tr('detail.titleField')}</Text>
           </View>
           <Text style={styles.contentText}>{report.title}</Text>
         </View>
@@ -374,9 +367,9 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             <MaterialCommunityIcons
               name="text"
               size={24}
-              color={t.brand}
+              color={t.brandInk}
             />
-            <Text style={styles.sectionTitle}>Description</Text>
+            <Text style={styles.sectionTitle}>{tr('detail.description')}</Text>
           </View>
           <Text style={styles.contentText}>{report.description}</Text>
         </View>
@@ -389,9 +382,9 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
               <MaterialCommunityIcons
                 name="image-outline"
                 size={24}
-                color={t.brand}
+                color={t.brandInk}
               />
-              <Text style={styles.sectionTitle}>Evidence photo</Text>
+              <Text style={styles.sectionTitle}>{tr('detail.evidencePhoto')}</Text>
             </View>
 
             {photoUrl ? (
@@ -401,9 +394,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
                 resizeMode="cover"
               />
             ) : (
-              <Text style={styles.contentText}>
-                Photo unavailable. It may have been removed.
-              </Text>
+              <Text style={styles.contentText}>{tr('detail.photoUnavailable')}</Text>
             )}
 
             {!!report.vision_analysis?.description && (
@@ -412,14 +403,23 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
                   {report.vision_analysis.description}
                 </Text>
                 <Text style={styles.evidenceMeta}>
-                  Read by {report.vision_analysis.engine}
+                  {tr('detail.readBy', { engine: report.vision_analysis.engine ?? '' })}
+                  {'  ·  '}
                   {report.vision_analysis.proposed_category
-                    ? `  ·  suggested ${report.vision_analysis.proposed_category}`
-                    : '  ·  no category suggested'}
+                    ? tr('detail.suggested', {
+                        category: crimeLabel(
+                          tr,
+                          report.vision_analysis.proposed_category,
+                        ),
+                      })
+                    : tr('detail.noneSuggested')}
                   {report.vision_analysis.filed_category &&
                   report.vision_analysis.filed_category !==
                     report.vision_analysis.proposed_category
-                    ? `  ·  reporter filed ${report.vision_analysis.filed_category}`
+                    ? '  ·  ' +
+                      tr('detail.reporterFiled', {
+                        category: crimeLabel(tr, report.vision_analysis.filed_category),
+                      })
                     : ''}
                 </Text>
               </>
@@ -430,8 +430,8 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
         {/* Date & Time Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="calendar" size={24} color={t.brand} />
-            <Text style={styles.sectionTitle}>Incident Date & Time</Text>
+            <Ionicons name="calendar" size={24} color={t.brandInk} />
+            <Text style={styles.sectionTitle}>{tr('detail.when')}</Text>
           </View>
           <Text style={styles.contentText}>
             {formatDate(report.incident_date_time)}
@@ -441,11 +441,11 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
         {/* Location Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="location" size={24} color={t.brand} />
-            <Text style={styles.sectionTitle}>Location</Text>
+            <Ionicons name="location" size={24} color={t.brandInk} />
+            <Text style={styles.sectionTitle}>{tr('detail.where')}</Text>
           </View>
           <Text style={styles.contentText}>
-            {report.location_name || 'Location not specified'}
+            {report.location_name || tr('reports.noLocation')}
           </Text>
           <Text style={styles.coordinatesText}>
             {parseFloat(report.latitude).toFixed(6)},{' '}
@@ -475,7 +475,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
                 latitude: parseFloat(report.latitude),
                 longitude: parseFloat(report.longitude),
               }}
-              title={report.category}
+              title={crimeLabel(tr, report.category)}
               description={report.location_name}
             />
           </MapView>
@@ -489,7 +489,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
               size={16}
               color={t.textSoft}
             />
-            <Text style={styles.timestampLabel}>Reported: </Text>
+            <Text style={styles.timestampLabel}>{tr('detail.reported')}</Text>
             <Text style={styles.timestampValue}>
               {formatDate(report.created_at)}
             </Text>
@@ -502,6 +502,9 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
         <TouchableOpacity
           style={styles.gdButton}
           onPress={() => navigation.navigate('GdDraft', { reportId })}
+          accessibilityRole="button"
+          accessibilityLabel={tr('detail.gd')}
+          accessibilityHint={tr('detail.gdHint')}
         >
           <MaterialCommunityIcons
             name="file-document-edit-outline"
@@ -509,10 +512,8 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             color={t.onBrand}
           />
           <View style={styles.gdButtonText}>
-            <Text style={styles.gdButtonTitle}>General Diary</Text>
-            <Text style={styles.gdButtonSubtitle}>
-              Turn this report into a formal Bangla GD application
-            </Text>
+            <Text style={styles.gdButtonTitle}>{tr('detail.gd')}</Text>
+            <Text style={styles.gdButtonSubtitle}>{tr('detail.gdSubtitle')}</Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color={t.onBrand} />
         </TouchableOpacity>
@@ -567,7 +568,7 @@ StyleSheet.create({
     },
     errorText: {
       ...type.body,
-      color: t.danger,
+      color: t.dangerInk,
       textAlign: 'center',
       marginTop: space.lg,
       marginBottom: space.xl,
@@ -650,7 +651,7 @@ StyleSheet.create({
     },
     categoryValue: {
       ...type.bodyStrong,
-      color: t.brand,
+      color: t.brandInk,
       textTransform: 'capitalize',
     },
     contentText: {

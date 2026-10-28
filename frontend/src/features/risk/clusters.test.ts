@@ -23,6 +23,10 @@
 import fs from 'fs';
 import path from 'path';
 
+// The one import in this file. Everything else here reads source as text; the
+// catalogue is read as data, because its values are what the badge now prints.
+import { en } from '../../i18n';
+
 const SRC = path.join(__dirname, '..', '..');
 
 function read(...segments: string[]): string {
@@ -175,23 +179,45 @@ describe('the published statement is rendered, never rebuilt', () => {
 
 describe('clusters and flags are counted separately', () => {
   const mapScreen = codeOnly(read('screens', 'Map', 'MapScreen.tsx'));
+  // B18 moved the badge's wording out of MapScreen into a pure function with
+  // its own test, because that sentence used to read "0 risk flags" when the
+  // app had failed to ask anything at all. The counting rule this describe
+  // block protects did not move -- it just lives in two files now.
+  const badgeLabel = codeOnly(read('screens', 'Map', 'riskBadgeLabel.ts'));
 
   it('never sums the two into one total', () => {
     // "14 things on the map" is the number that hides exactly the distinction this
     // layer exists to make.
-    expect(mapScreen).not.toMatch(/riskFlags\.length\s*\+\s*clusters\.length/);
-    expect(mapScreen).not.toMatch(/clusters\.length\s*\+\s*riskFlags\.length/);
+    for (const source of [mapScreen, badgeLabel]) {
+      expect(source).not.toMatch(/riskFlags\.length\s*\+\s*clusters\.length/);
+      expect(source).not.toMatch(/clusters\.length\s*\+\s*riskFlags\.length/);
+      expect(source).not.toMatch(/flagCount\s*\+\s*clusterCount/);
+      expect(source).not.toMatch(/clusterCount\s*\+\s*flagCount/);
+    }
   });
 
   it('labels the cluster count as report areas rather than flags', () => {
-    expect(mapScreen).toContain('report areas');
+    // Two assertions since B20's second slice, because the sentence moved
+    // again: the badge now asks the catalogue for its words so the map can be
+    // read in Bangla. Checking only the catalogue would pass while the badge
+    // printed the flag count twice, and checking only the badge would pass
+    // while the catalogue said "flags" -- so this pins the link and the text.
+    expect(badgeLabel).toContain("tr('map.reportAreas'");
+    expect(en['map.reportAreas']).toContain('report areas');
+    // And the two keys must stay distinct claims, which is the whole point.
+    expect(en['map.reportAreas']).not.toBe(en['map.riskFlags']);
   });
 
   it('keeps them in separate lists on the route card', () => {
     const card = codeOnly(read('components', 'RouteComparisonCard.tsx'));
     expect(card).toContain('route.flags.map');
     expect(card).toContain('clusters.map');
-    expect(card).toContain('Community reports');
+    // The heading went to the catalogue with everything else in B20's second
+    // slice, so this follows it: the card must still draw a heading for the
+    // cluster list, and that heading must still name community reports rather
+    // than flags. Both halves, for the reason the badge assertion above gives.
+    expect(card).toContain("tr('route.communityReports')");
+    expect(en['route.communityReports']).toBe('Community reports');
   });
 });
 

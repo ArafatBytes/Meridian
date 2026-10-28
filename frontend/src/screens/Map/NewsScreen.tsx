@@ -36,6 +36,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
 import { glassSurface } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
@@ -79,6 +81,7 @@ function ingestionLine(status: IngestionStatus | null): string {
 
 const NewsScreen: React.FC = () => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -105,7 +108,7 @@ const NewsScreen: React.FC = () => {
     if (status.status === 'fulfilled') setIngestion(status.value);
 
     if (now.status === 'rejected' && ahead.status === 'rejected') {
-      setError(messageOf(now.reason, 'Could not load the news behind the map.'));
+      setError(messageOf(now.reason, tr('news.loadFailed')));
       setEntries([]);
       return;
     }
@@ -141,10 +144,15 @@ const NewsScreen: React.FC = () => {
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>What we read</Text>
+        <Text style={styles.headerTitle}>{tr('news.title')}</Text>
         <View style={{ width: 24 }} />
       </View>
 
@@ -168,6 +176,9 @@ const NewsScreen: React.FC = () => {
             key={value}
             style={[styles.tab, tab === value && styles.tabActive]}
             onPress={() => setTab(value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === value }}
+            accessibilityLabel={label}
           >
             <Text style={[styles.tabText, tab === value && styles.tabTextActive]}>
               {label}
@@ -178,7 +189,7 @@ const NewsScreen: React.FC = () => {
 
       {entries === null ? (
         <View style={styles.centre}>
-          <ActivityIndicator size="large" color={t.brand} />
+          <ActivityIndicator size="large" color={t.brandInk} />
         </View>
       ) : (
         <ScrollView
@@ -190,7 +201,7 @@ const NewsScreen: React.FC = () => {
         >
           {error && (
             <View style={styles.errorCard}>
-              <Ionicons name="warning-outline" size={18} color={t.danger} />
+              <Ionicons name="warning-outline" size={18} color={t.dangerInk} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           )}
@@ -214,12 +225,12 @@ const NewsScreen: React.FC = () => {
             <View style={styles.emptyCard}>
               <Ionicons name="newspaper-outline" size={40} color={t.textSoft} />
               <Text style={styles.emptyTitle}>
-                {tab === 'today' ? 'Nothing read yet' : 'Nothing announced'}
+                {tr(tab === 'today' ? 'news.emptyToday' : 'news.emptyAnnounced')}
               </Text>
               <Text style={styles.emptyText}>
                 {tab === 'today'
-                  ? 'Flags on the map that came from an article appear here, newest first. The chronic layer has no article behind it, so it never shows.'
-                  : 'Announcements of processions, closures and works that have not happened yet appear here, with the window they cover.'}
+                  ? tr('news.emptyTodayHint')
+                  : tr('news.emptyAnnouncedHint')}
               </Text>
             </View>
           )}
@@ -235,6 +246,21 @@ const NewsScreen: React.FC = () => {
                 activeOpacity={linked ? 0.7 : 1}
                 disabled={!linked}
                 onPress={() => linked && Linking.openURL(entry.url)}
+                // B19. One label for the card, built from the four things it
+                // shows. Read element by element a card announces as publisher,
+                // timestamp, headline and claim with no connection between
+                // them -- and the connection is the whole reason this page
+                // exists: every card is an article *and* the claim it produced.
+                //
+                // `link` only when it is one. A card with no URL that announced
+                // as a link would be a promise the row cannot keep.
+                accessibilityRole={linked ? 'link' : 'text'}
+                accessibilityLabel={
+                  `${outletName(entry.outletId)}, ${stamp(entry.publishedAt)}. ` +
+                  `${entry.title}. Became: ${entry.flag.mobilityStatement}`
+                }
+                accessibilityHint={linked ? tr('news.opensArticle') : undefined}
+                accessibilityState={{ disabled: !linked }}
               >
                 <View style={styles.cardTop}>
                   <Text style={styles.outlet}>{outletName(entry.outletId)}</Text>
@@ -257,7 +283,7 @@ const NewsScreen: React.FC = () => {
                     <Ionicons
                       name={confirmed ? 'checkmark-circle' : 'help-circle-outline'}
                       size={12}
-                      color={confirmed ? t.ok : t.textSoft}
+                      color={confirmed ? t.okInk : t.textSoft}
                     />
                     <Text style={styles.tagText}>
                       {confirmed
@@ -268,8 +294,8 @@ const NewsScreen: React.FC = () => {
 
                   {entry.flag.validFrom && (
                     <View style={[styles.tag, { backgroundColor: `${t.info}22` }]}>
-                      <Ionicons name="calendar-outline" size={12} color={t.info} />
-                      <Text style={[styles.tagText, { color: t.info }]}>
+                      <Ionicons name="calendar-outline" size={12} color={t.infoInk} />
+                      <Text style={[styles.tagText, { color: t.infoInk }]}>
                         {windowText(entry.flag.validFrom, entry.flag.validTo)}
                       </Text>
                     </View>
@@ -277,8 +303,8 @@ const NewsScreen: React.FC = () => {
 
                   {entry.isSample && (
                     <View style={[styles.tag, { backgroundColor: `${t.warn}22` }]}>
-                      <Ionicons name="flask-outline" size={12} color={t.warn} />
-                      <Text style={[styles.tagText, { color: t.warn }]}>
+                      <Ionicons name="flask-outline" size={12} color={t.warnInk} />
+                      <Text style={[styles.tagText, { color: t.warnInk }]}>
                         Sample data
                       </Text>
                     </View>
@@ -349,10 +375,10 @@ StyleSheet.create({
       gap: space.xs,
     },
     cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
-    outlet: { ...type.caption, fontFamily: fontFamily.bodySemi, color: t.brand },
+    outlet: { ...type.caption, fontFamily: fontFamily.bodySemi, color: t.brandInk },
     time: { ...type.caption, color: t.textSoft },
     title: { ...type.body, fontFamily: fontFamily.bodySemi, color: t.text, lineHeight: 21 },
-    titleLink: { color: t.brand },
+    titleLink: { color: t.brandInk },
 
     outcome: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: 2 },
     dot: { width: 8, height: 8, borderRadius: 4 },
@@ -378,7 +404,7 @@ StyleSheet.create({
       borderRadius: radius.md,
       padding: space.lg,
     },
-    errorText: { ...type.small, color: t.danger, flex: 1 },
+    errorText: { ...type.small, color: t.dangerInk, flex: 1 },
 
     emptyCard: {
       alignItems: 'center',

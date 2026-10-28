@@ -1,6 +1,19 @@
 import { create } from 'zustand';
 import { LocationData } from '../types';
 import { LocationService } from '../services';
+import { currentLanguage, translate, type StringKey } from '../i18n';
+
+/**
+ * The language, read per call.
+ *
+ * A service is not a component, so there is no hook here -- the same position
+ * `smsFallback` and `dictate` are in. Reading the language inside each call
+ * rather than once at module scope is what makes a switch take effect without
+ * a reload.
+ */
+const tr = (key: StringKey, values?: Record<string, string | number>) =>
+  translate(currentLanguage(), key, values);
+
 
 interface LocationState {
   currentLocation: LocationData | null;
@@ -41,7 +54,7 @@ export const useLocationStore = create<LocationState>(set => ({
       const hasPermission = await LocationService.requestPermission();
 
       if (!hasPermission) {
-        throw new Error('Location permission denied');
+        throw new Error(tr('err.locationDenied'));
       }
 
       const location = await LocationService.getCurrentLocation();
@@ -51,7 +64,7 @@ export const useLocationStore = create<LocationState>(set => ({
       });
     } catch (error: any) {
       set({
-        error: error.message || 'Failed to get location',
+        error: error.message || tr('err.locationGet'),
         isLoading: false,
       });
       throw error;
@@ -63,7 +76,7 @@ export const useLocationStore = create<LocationState>(set => ({
       const hasPermission = await LocationService.requestPermission();
 
       if (!hasPermission) {
-        throw new Error('Location permission denied');
+        throw new Error(tr('err.locationDenied'));
       }
 
       LocationService.watchPosition(
@@ -79,7 +92,7 @@ export const useLocationStore = create<LocationState>(set => ({
       set({ isTracking: true });
     } catch (error: any) {
       set({
-        error: error.message || 'Failed to start tracking',
+        error: error.message || tr('err.locationTrack'),
         isTracking: false,
       });
       throw error;

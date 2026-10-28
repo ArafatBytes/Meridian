@@ -74,6 +74,9 @@ import {
   type ZoneWatchStatus,
 } from '../geofence/service';
 import { clearZoneLog, loadZoneLog, type ZoneEvent } from '../geofence/storage';
+// The palette is `t` in this file, so the translator is `tr`. See `i18n/useT.ts`.
+import { useT } from '../../i18n';
+import { VOICE_BLOCK_KEY } from '../voice/blocks';
 
 type Navigation = NativeStackNavigationProp<ProfileStackParamList, 'Guardian'>;
 
@@ -110,6 +113,7 @@ function useShakeMeter(active: boolean): number {
 export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
 
   const {
@@ -182,19 +186,18 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
       if (status.permission !== 'granted') {
         setZoneAlertsEnabled(false);
         dialog.show({
-          title: 'Location permission needed',
-          message:
+          title: tr('guardian.permNeededTitle'),
+          message: tr(
             status.permission === 'no-background'
-              ? 'Zone alerts need location access "all the time". Android only offers that '
-                + 'in system settings — open Meridian\'s permissions and choose '
-                + '"Allow all the time", then switch this on again.'
-              : 'Meridian needs location access to know when you are near a flagged road.',
+              ? 'guardian.permNeededBackground'
+              : 'guardian.permNeededPlain',
+          ),
           tone: 'warn',
           icon: 'location-outline',
           actions: [
-            { label: 'Not now' },
+            { label: tr('guardian.notNow') },
             {
-              label: 'Open settings',
+              label: tr('guardian.openSettings'),
               primary: true,
               onPress: () => Linking.openSettings(),
             },
@@ -205,11 +208,8 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
       setZoneAlertsEnabled(true);
       if (status.regionCount === 0) {
         dialog.show({
-          title: 'Nothing to watch yet',
-          message:
-            'No live risk flags near you cleared the threshold, so there is nothing to '
-            + 'monitor. Zone alerts are on and will pick up new flags next time you open '
-            + 'the app.',
+          title: tr('guardian.nothingToWatchTitle'),
+          message: tr('guardian.nothingToWatchMessage'),
           icon: 'shield-checkmark-outline',
         });
       }
@@ -217,10 +217,8 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
     } catch (problem: any) {
       setZoneAlertsEnabled(false);
       dialog.show({
-        title: 'Could not start zone alerts',
-        message:
-          problem?.message
-          ?? 'Something went wrong starting them. Zone alerts are still off.',
+        title: tr('guardian.zoneStartFailed'),
+        message: problem?.message ?? tr('guardian.zoneStartFailedDetail'),
         tone: 'danger',
         icon: 'warning-outline',
       });
@@ -241,7 +239,7 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const result = await simulateNearestZoneCrossing();
       dialog.show({
-        title: result.ok ? 'Zone alert sent' : 'Nothing sent',
+        title: tr(result.ok ? 'guardian.testSent' : 'guardian.testNothingSent'),
         message: result.detail,
         tone: result.ok ? 'info' : 'warn',
         icon: result.ok ? 'notifications-outline' : 'notifications-off-outline',
@@ -249,8 +247,8 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
       await loadZoneState();
     } catch (problem: any) {
       dialog.show({
-        title: 'Could not send the test',
-        message: problem?.message ?? 'Something went wrong sending it.',
+        title: tr('guardian.testFailed'),
+        message: problem?.message ?? tr('guardian.testFailedDetail'),
         tone: 'danger',
         icon: 'warning-outline',
       });
@@ -266,10 +264,8 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
       await loadZoneState();
     } catch (problem: any) {
       dialog.show({
-        title: 'Could not refresh the zones',
-        message:
-          problem?.message
-          ?? 'The server did not answer. The zones you have are unchanged.',
+        title: tr('guardian.refreshFailed'),
+        message: problem?.message ?? tr('guardian.refreshFailedDetail'),
         tone: 'danger',
         icon: 'cloud-offline',
       });
@@ -293,20 +289,19 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const result = await downloadOfflineModel('en-US');
       dialog.show({
-        title: 'Offline language pack',
+        title: tr('guardian.packTitle'),
         message:
           result.status === 'opened_dialog'
-            ? 'Android has opened its download dialog. Finish it, then come back and arm '
-              + 'Voice SOS again — the system does not tell the app when it is done.'
+            ? tr('guardian.packOpened')
+            // Android's own status and message, rendered verbatim. Translating
+            // a string the platform produced would mean inventing one.
             : `${result.status.replace('_', ' ')}: ${result.message}`,
         icon: 'download-outline',
       });
     } catch (problem: any) {
       dialog.show({
-        title: 'Could not request the language pack',
-        message:
-          problem?.message
-          ?? 'Android did not respond to the request. Voice SOS is unchanged.',
+        title: tr('guardian.packFailed'),
+        message: problem?.message ?? tr('guardian.packFailedDetail'),
         tone: 'danger',
         icon: 'warning-outline',
       });
@@ -319,10 +314,15 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <Aurora intensity="ambient" style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel={tr('common.back')}
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Guardian</Text>
+        <Text style={styles.headerTitle}>{tr('guardian.title')}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -330,33 +330,34 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={loadZoneState} />}
       >
-        <Text style={styles.intro}>
-          Three ways Meridian can act without being asked. Each one needs a threshold
-          that is different on every phone — watch the live reading, then set the line
-          just under what you can reach.
-        </Text>
+        <Text style={styles.intro}>{tr('guardian.intro')}</Text>
 
         {/* ============================= ZONES ============================= */}
-        <Text style={styles.sectionTitle}>Risk zone alerts</Text>
+        <Text style={styles.sectionTitle}>{tr('guardian.zonesSection')}</Text>
         <Reveal index={0}>
           <Glass style={styles.card} contentStyle={styles.cardBody}>
             <View style={styles.row}>
               <Ionicons name="navigate-circle-outline" size={22} color={t.textSoft} />
               <View style={styles.rowBody}>
-                <Text style={styles.rowTitle}>Warn me as I approach</Text>
-                <Text style={styles.rowSubtitle}>
-                  Works with the app closed. The phone&apos;s own geofencing watches the
-                  zones, so this costs very little battery.
-                </Text>
+                <Text style={styles.rowTitle}>{tr('guardian.zonesRow')}</Text>
+                <Text style={styles.rowSubtitle}>{tr('guardian.zonesRowSub')}</Text>
               </View>
               {zoneBusy ? (
-                <ActivityIndicator size="small" color={t.brand} />
+                <ActivityIndicator size="small" color={t.brandInk} />
               ) : (
                 <Switch
                   value={zoneAlertsEnabled}
                   onValueChange={onToggleZones}
                   trackColor={{ false: t.line, true: t.brandStrong }}
                   thumbColor={zoneAlertsEnabled ? t.brand : t.textFaint}
+                  // B19. React Native gives a `Switch` the switch role and its
+                  // on/off state for free, and no name at all -- so every one
+                  // of these announced as "switch, off", four times down one
+                  // screen, with nothing to tell them apart. The heading beside
+                  // it is a sibling `Text`, which a screen reader reads
+                  // separately and may not reach in the same breath.
+                  accessibilityLabel={tr('guardian.zonesSwitch')}
+                  accessibilityHint={tr('guardian.zonesSwitchHint')}
                 />
               )}
             </View>
@@ -364,7 +365,7 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
             {zoneStatus ? (
               <View style={styles.statusBox}>
                 <StatusLine
-                  label="System monitoring"
+                  label={tr('guardian.lineMonitoring')}
                   // Three states, not two. "Not running" because nothing qualified
                   // is a correct, healthy outcome — the OS is not asked to watch an
                   // empty region set — and showing it in warning yellow beside
@@ -372,10 +373,10 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                   // is exactly what happened on the first run away from Dhaka.
                   value={
                     zoneStatus.monitoring
-                      ? 'Active'
+                      ? tr('guardian.monitoringActive')
                       : zoneStatus.permission === 'granted' && zoneStatus.regionCount === 0
-                        ? 'Idle — nothing nearby to watch'
-                        : 'Not running'
+                        ? tr('guardian.monitoringIdle')
+                        : tr('guardian.monitoringOff')
                   }
                   good={
                     zoneStatus.monitoring ||
@@ -383,18 +384,18 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                   }
                 />
                 <StatusLine
-                  label="Location permission"
+                  label={tr('guardian.linePermission')}
                   value={
                     zoneStatus.permission === 'granted'
-                      ? 'All the time'
+                      ? tr('guardian.permAlways')
                       : zoneStatus.permission === 'no-background'
-                        ? 'Only while app is open'
-                        : 'Not granted'
+                        ? tr('guardian.permForeground')
+                        : tr('guardian.permNone')
                   }
                   good={zoneStatus.permission === 'granted'}
                 />
                 <StatusLine
-                  label="Zones being watched"
+                  label={tr('guardian.lineWatched')}
                   value={String(zoneStatus.regionCount)}
                   // Zero is only a problem if we were never allowed to look. With
                   // permission granted it means there is no live flag within about
@@ -403,7 +404,7 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                 />
                 {zoneStatus.dropped > 0 ? (
                   <StatusLine
-                    label="Not watched (over the limit)"
+                    label={tr('guardian.lineDropped')}
                     value={String(zoneStatus.dropped)}
                     good={false}
                   />
@@ -413,17 +414,13 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                     feature is broken, when the truth is that there is no live flag
                     within reach of where they are standing. */}
                 {zoneStatus.regionCount === 0 && zoneStatus.permission === 'granted' ? (
-                  <Text style={styles.statusNote}>
-                    No live risk flag within about 19 km of you, so there is nothing to
-                    watch. This is working correctly — zone alerts stay on and will pick
-                    up flags as soon as you are near some, or next time you open the app.
-                  </Text>
+                  <Text style={styles.statusNote}>{tr('guardian.noneInRange')}</Text>
                 ) : (
                   <Text style={styles.statusNote}>
-                    Historical-pattern zones are never watched — they cover kilometres and
-                    never expire, so a geofence on one would fire every time you left the
-                    house. {zoneStatus.skipped.chronic} skipped for that reason,{' '}
-                    {zoneStatus.skipped.lowSeverity} as too minor to interrupt you.
+                    {tr('guardian.chronicNote', {
+                      chronic: zoneStatus.skipped.chronic,
+                      minor: zoneStatus.skipped.lowSeverity,
+                    })}
                   </Text>
                 )}
               </View>
@@ -434,16 +431,29 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.secondaryButton}
                 onPress={onRefreshZones}
                 disabled={zoneBusy}
+                accessibilityRole="button"
+                accessibilityLabel={tr('guardian.refreshZones')}
+                accessibilityHint={tr('guardian.refreshZonesHint')}
+                // `disabled` on the component stops the press; it does not
+                // reach the accessibility tree on its own, so a reader would
+                // offer this as available while it was busy.
+                accessibilityState={{ disabled: zoneBusy, busy: zoneBusy }}
               >
-                <Ionicons name="refresh" size={16} color={t.brand} />
-                <Text style={styles.secondaryButtonText}>Refresh zones</Text>
+                <Ionicons name="refresh" size={16} color={t.brandInk} />
+                <Text style={styles.secondaryButtonText}>{tr('guardian.refreshZones')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.secondaryButton}
                 onPress={() => Linking.openSettings()}
+                accessibilityRole="button"
+                accessibilityLabel={tr('guardian.permissions')}
+                // Said out loud, because leaving the app is the kind of thing a
+                // screen-reader user should be warned about rather than
+                // discover by suddenly being in Settings.
+                accessibilityHint={tr('guardian.permissionsHint')}
               >
-                <Ionicons name="settings-outline" size={16} color={t.brand} />
-                <Text style={styles.secondaryButtonText}>Permissions</Text>
+                <Ionicons name="settings-outline" size={16} color={t.brandInk} />
+                <Text style={styles.secondaryButtonText}>{tr('guardian.permissions')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -454,55 +464,71 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
               style={[styles.testButton, zoneBusy && styles.testButtonDisabled]}
               onPress={onTestZoneAlert}
               disabled={zoneBusy}
+              accessibilityRole="button"
+              accessibilityLabel={tr('guardian.testZone')}
+              accessibilityHint={tr('guardian.testZoneHint')}
+              accessibilityState={{ disabled: zoneBusy, busy: zoneBusy }}
             >
               <Ionicons name="flash-outline" size={18} color={t.onBrand} />
-              <Text style={styles.testButtonText}>Test the nearest zone now</Text>
+              <Text style={styles.testButtonText}>{tr('guardian.testZone')}</Text>
             </TouchableOpacity>
-            <Text style={styles.statusNote}>
-              Runs the real alert — same zones, same six-hour debounce, same
-              notification. Only the &quot;you moved&quot; part is simulated.
-            </Text>
+            <Text style={styles.statusNote}>{tr('guardian.testZoneNote')}</Text>
           </Glass>
         </Reveal>
 
         {/* ============================= VOICE ============================= */}
-        <Text style={styles.sectionTitle}>Voice SOS — shout a hot word</Text>
+        <Text style={styles.sectionTitle}>{tr('guardian.voiceSection')}</Text>
         <Reveal index={1}>
           <Glass style={styles.card} contentStyle={styles.cardBody}>
             <View style={styles.row}>
               <Ionicons
                 name={meters.listening ? 'mic' : 'mic-off-outline'}
                 size={22}
-                color={meters.listening ? t.danger : t.textSoft}
+                color={meters.listening ? t.dangerInk : t.textSoft}
               />
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle}>
-                  {meters.listening ? 'Listening on this device' : 'Listen for my phrase'}
+                  {tr(meters.listening ? 'guardian.voiceRowOn' : 'guardian.voiceRowOff')}
                 </Text>
-                <Text style={styles.rowSubtitle}>
-                  Only while the app is open — Android does not let any app hold the
-                  microphone in the background. No audio leaves the phone.
-                </Text>
+                <Text style={styles.rowSubtitle}>{tr('guardian.voiceRowSub')}</Text>
               </View>
               <Switch
                 value={voiceArmed}
                 onValueChange={onToggleVoice}
                 trackColor={{ false: t.line, true: t.brandStrong }}
                 thumbColor={voiceArmed ? t.danger : t.textFaint}
+                accessibilityLabel={tr('guardian.voiceSwitch')}
+                // The hint says what it costs, because this one holds the
+                // microphone open and that is not guessable from the label.
+                accessibilityHint={tr('guardian.voiceSwitchHint')}
               />
             </View>
 
             {meters.unavailable ? (
               <View style={styles.problem}>
-                <Ionicons name="alert-circle" size={16} color={t.warn} />
-                <Text style={styles.problemText}>{meters.unavailable}</Text>
+                <Ionicons name="alert-circle" size={16} color={t.warnInk} />
+                <Text style={styles.problemText}>
+                  {tr(VOICE_BLOCK_KEY[meters.unavailable])}
+                </Text>
               </View>
             ) : null}
 
-            {meters.unavailable?.includes('language pack') ? (
-              <TouchableOpacity style={styles.secondaryButton} onPress={onDownloadPack}>
-                <Ionicons name="cloud-download-outline" size={16} color={t.brand} />
-                <Text style={styles.secondaryButtonText}>Install an offline language pack</Text>
+            {/* The remedy, for the one refusal that has one.
+                This was `meters.unavailable?.includes('language pack')` -- a
+                substring test against the sentence itself, which the Bangla
+                catalogue would have silently defeated: no English in the
+                string, no match, no button, for precisely the users reading
+                the Bangla. `blocks.ts` has the long version. */}
+            {meters.unavailable === 'noLanguagePack' ? (
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={onDownloadPack}
+                accessibilityRole="button"
+                accessibilityLabel={tr('guardian.installPack')}
+                accessibilityHint={tr('guardian.installPackHint')}
+              >
+                <Ionicons name="cloud-download-outline" size={16} color={t.brandInk} />
+                <Text style={styles.secondaryButtonText}>{tr('guardian.installPack')}</Text>
               </TouchableOpacity>
             ) : null}
 
@@ -510,7 +536,7 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                 Android's RMS value, not decibels, and it means something different
                 on every microphone. */}
             <Meter
-              label="Loudness now"
+              label={tr('guardian.loudnessNow')}
               value={meters.loudness}
               peak={meters.peakLoudness}
               min={-2}
@@ -520,27 +546,27 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
               idle={!meters.listening}
             />
             <Stepper
-              label="Shout threshold"
+              label={tr('guardian.shoutThreshold')}
               value={shoutThreshold}
               onChange={setShoutThreshold}
               min={SHOUT_RANGE.min}
               max={SHOUT_RANGE.max}
               step={0.5}
-              hint="Arm it, speak normally, then shout. Set the line between the two."
+              hint={tr('guardian.shoutThresholdHint')}
             />
 
             {meters.listening ? (
               <View style={styles.heardBox}>
-                <Text style={styles.heardLabel}>Heard · stays on this phone</Text>
+                <Text style={styles.heardLabel}>{tr('guardian.heardLabel')}</Text>
                 <Text style={styles.heardText} numberOfLines={2}>
-                  {meters.heard ? `“${meters.heard}”` : 'Say something…'}
+                  {meters.heard ? `“${meters.heard}”` : tr('guardian.heardNothing')}
                 </Text>
               </View>
             ) : null}
 
             {meters.error ? (
               <View style={styles.problem}>
-                <Ionicons name="information-circle-outline" size={16} color={t.info} />
+                <Ionicons name="information-circle-outline" size={16} color={t.infoInk} />
                 <Text style={styles.problemText}>{meters.error}</Text>
               </View>
             ) : null}
@@ -548,36 +574,38 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
             <TouchableOpacity
               style={styles.linkRow}
               onPress={() => navigation.navigate('SOSHotWords')}
+              accessibilityRole="link"
+              accessibilityLabel={tr('guardian.manageHotWords')}
             >
-              <Ionicons name="list-outline" size={16} color={t.brand} />
-              <Text style={styles.linkText}>Manage my hot words</Text>
+              <Ionicons name="list-outline" size={16} color={t.brandInk} />
+              <Text style={styles.linkText}>{tr('guardian.manageHotWords')}</Text>
               <Ionicons name="chevron-forward" size={16} color={t.textFaint} />
             </TouchableOpacity>
           </Glass>
         </Reveal>
 
         {/* ============================= SHAKE ============================= */}
-        <Text style={styles.sectionTitle}>Shake SOS</Text>
+        <Text style={styles.sectionTitle}>{tr('guardian.shakeSection')}</Text>
         <Reveal index={2}>
           <Glass style={styles.card} contentStyle={styles.cardBody}>
             <View style={styles.row}>
               <Ionicons name="phone-portrait-outline" size={22} color={t.textSoft} />
               <View style={styles.rowBody}>
-                <Text style={styles.rowTitle}>Shake hard to call for help</Text>
-                <Text style={styles.rowSubtitle}>
-                  Only while the app is open. Nothing is recorded until it triggers.
-                </Text>
+                <Text style={styles.rowTitle}>{tr('guardian.shakeRow')}</Text>
+                <Text style={styles.rowSubtitle}>{tr('guardian.shakeRowSub')}</Text>
               </View>
               <Switch
                 value={shakeEnabled}
                 onValueChange={setShakeEnabled}
                 trackColor={{ false: t.line, true: t.brandStrong }}
                 thumbColor={shakeEnabled ? t.danger : t.textFaint}
+                accessibilityLabel={tr('guardian.shakeSwitch')}
+                accessibilityHint={tr('guardian.shakeSwitchHint')}
               />
             </View>
 
             <Meter
-              label="Shake force now"
+              label={tr('guardian.shakeForceNow')}
               value={shakeMagnitude}
               peak={shakeMagnitude}
               min={0}
@@ -587,53 +615,45 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
               unit="g"
             />
             <Stepper
-              label="Shake threshold"
+              label={tr('guardian.shakeThreshold')}
               value={shakeThresholdG}
               onChange={setShakeThresholdG}
               min={SHAKE_RANGE.min}
               max={SHAKE_RANGE.max}
               step={0.5}
               unit="g"
-              hint="Shake as you would in an emergency, read the peak, then set the line below it. Resting is about 1g."
+              hint={tr('guardian.shakeThresholdHint')}
             />
           </Glass>
         </Reveal>
 
         {/* ========================== THE SAFETY NET ======================= */}
-        <Text style={styles.sectionTitle}>When something triggers</Text>
+        <Text style={styles.sectionTitle}>{tr('guardian.netSection')}</Text>
         <Reveal index={3}>
           <Glass style={styles.card} contentStyle={styles.cardBody}>
             <View style={styles.row}>
               <Ionicons name="timer-outline" size={22} color={t.textSoft} />
               <View style={styles.rowBody}>
-                <Text style={styles.rowTitle}>5-second cancel window</Text>
-                <Text style={styles.rowSubtitle}>
-                  Still automatic — no tap needed. Turn this off to send the instant a
-                  trigger fires, once you trust your thresholds.
-                </Text>
+                <Text style={styles.rowTitle}>{tr('guardian.countdownRow')}</Text>
+                <Text style={styles.rowSubtitle}>{tr('guardian.countdownRowSub')}</Text>
               </View>
               <Switch
                 value={confirmCountdown}
                 onValueChange={setConfirmCountdown}
                 trackColor={{ false: t.line, true: t.brandStrong }}
                 thumbColor={confirmCountdown ? t.brand : t.textFaint}
+                accessibilityLabel={tr('guardian.countdownSwitch')}
+                accessibilityHint={tr('guardian.countdownSwitchHint')}
               />
             </View>
-            <Text style={styles.statusNote}>
-              Either way, an SOS records a short video, takes your location, and emails
-              your emergency contacts. Set those up first or there is nobody to alert.
-            </Text>
+            <Text style={styles.statusNote}>{tr('guardian.netNote')}</Text>
           </Glass>
         </Reveal>
 
         {/* ============================ ZONE LOG =========================== */}
-        <Text style={styles.sectionTitle}>Zone alert history</Text>
+        <Text style={styles.sectionTitle}>{tr('guardian.logSection')}</Text>
         {zoneLog.length === 0 ? (
-          <Text style={styles.empty}>
-            Nothing yet. Every zone crossing is listed here — including the ones that
-            were suppressed, with the reason, so you can tell &quot;it worked and stayed
-            quiet&quot; from &quot;it never fired&quot;.
-          </Text>
+          <Text style={styles.empty}>{tr('guardian.logEmpty')}</Text>
         ) : (
           <>
             {zoneLog.map((event, index) => (
@@ -649,7 +669,10 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                   <Text style={styles.logText}>{event.body}</Text>
                   <Text style={styles.logMeta}>
                     {new Date(event.at).toLocaleString()}
-                    {event.notified ? ' · notified' : ` · suppressed: ${event.reason ?? '—'}`}
+                    {' · '}
+                    {event.notified
+                      ? tr('guardian.logNotified')
+                      : tr('guardian.logSuppressed', { reason: event.reason ?? '—' })}
                   </Text>
                 </View>
               </View>
@@ -660,9 +683,12 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                 await clearZoneLog();
                 setZoneLog([]);
               }}
+              accessibilityRole="button"
+              accessibilityLabel={tr('guardian.clearLogAria')}
+              accessibilityHint={tr('guardian.clearLogHint')}
             >
-              <Ionicons name="trash-outline" size={16} color={t.brand} />
-              <Text style={styles.secondaryButtonText}>Clear history</Text>
+              <Ionicons name="trash-outline" size={16} color={t.brandInk} />
+              <Text style={styles.secondaryButtonText}>{tr('guardian.clearLog')}</Text>
             </TouchableOpacity>
           </>
         )}
@@ -689,10 +715,10 @@ const StatusLine: React.FC<{ label: string; value: string; good: boolean }> = ({
     <Ionicons
       name={good ? 'checkmark-circle' : 'close-circle'}
       size={14}
-      color={good ? t.ok : t.warn}
+      color={good ? t.okInk : t.warnInk}
     />
     <Text style={styles.statusLabel}>{label}</Text>
-    <Text style={[styles.statusValue, { color: good ? t.ok : t.warn }]}>
+    <Text style={[styles.statusValue, { color: good ? t.okInk : t.warnInk }]}>
       {value}
     </Text>
   </View>
@@ -718,16 +744,49 @@ const Meter: React.FC<{
   idle?: boolean;
 }> = ({ label, value, peak, min, max, threshold, ready, unit = '', idle = false }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   const pct = (input: number) =>
     Math.max(0, Math.min(100, ((input - min) / (max - min)) * 100));
   return (
-    <View style={styles.meterWrap}>
+    <View
+      style={styles.meterWrap}
+      // B19. A meter is a bar, a peak marker and a threshold line -- three
+      // pieces of purely visual information, and the screen's own instructions
+      // tell the user to "watch the live reading, then set the line". A
+      // screen-reader user cannot watch anything, so the reading, the
+      // threshold and whether the threshold is currently being met are stated
+      // instead. Without this, the calibration this screen exists for is
+      // impossible without sight rather than merely awkward.
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{
+        min: Math.round(min),
+        max: Math.round(max),
+        now: idle ? Math.round(min) : Math.round(value),
+        text: idle
+          ? tr('guardian.meterIdleAria', {
+              label,
+              threshold: threshold.toFixed(1),
+              unit,
+            })
+          : tr('guardian.meterLiveAria', {
+              value: value.toFixed(1),
+              threshold: threshold.toFixed(1),
+              unit,
+              state: ready
+                ? tr('guardian.aboveThreshold')
+                : tr('guardian.belowThreshold'),
+            }),
+      }}
+    >
       <View style={styles.meterHead}>
         <Text style={styles.meterLabel}>{label}</Text>
         <Text style={[styles.meterValue, ready && !idle && styles.meterValueHot]}>
           {idle ? '—' : `${value.toFixed(1)}${unit}`}
-          {!idle && peak > value ? `  (peak ${peak.toFixed(1)}${unit})` : ''}
+          {!idle && peak > value
+            ? `  ${tr('guardian.meterPeak', { peak: peak.toFixed(1), unit })}`
+            : ''}
         </Text>
       </View>
       <View style={styles.meterTrack}>
@@ -760,20 +819,40 @@ const Stepper: React.FC<{
   hint?: string;
 }> = ({ label, value, onChange, min, max, step, unit = '', hint }) => {
   const { t } = useTheme();
+  const tr = useT();
   const styles = useStyles(makeStyles);
   return (
   <View style={styles.stepperWrap}>
     <View style={styles.stepperRow}>
       <Text style={styles.stepperLabel}>{label}</Text>
       <View style={styles.stepperControls}>
+        {/*
+          B19. The labels name the setting, not the glyph. "Decrease" alone,
+          repeated on three steppers down this screen, tells a screen-reader
+          user which direction they are going and nothing about what they are
+          changing -- and what they are changing here is the threshold at which
+          the phone raises an alarm by itself.
+
+          The value is announced by `accessibilityValue` on the row rather than
+          by both buttons, so moving a threshold does not read the number twice.
+        */}
         <TouchableOpacity
           style={styles.stepperButton}
           onPress={() => onChange(Math.max(min, Number((value - step).toFixed(1))))}
           disabled={value <= min}
+          accessibilityRole="button"
+          accessibilityLabel={tr('guardian.decrease', { label })}
+          accessibilityState={{ disabled: value <= min }}
         >
-          <Ionicons name="remove" size={18} color={t.brand} />
+          <Ionicons name="remove" size={18} color={t.brandInk} />
         </TouchableOpacity>
-        <Text style={styles.stepperValue}>
+        <Text
+          style={styles.stepperValue}
+          // The number is the state of the pair of buttons either side of it,
+          // so it is announced as a value with its unit spelled out rather than
+          // as a bare numeral followed by "g".
+          accessibilityLabel={`${label}: ${value.toFixed(1)}${unit}`}
+        >
           {value.toFixed(1)}
           {unit}
         </Text>
@@ -781,8 +860,11 @@ const Stepper: React.FC<{
           style={styles.stepperButton}
           onPress={() => onChange(Math.min(max, Number((value + step).toFixed(1))))}
           disabled={value >= max}
+          accessibilityRole="button"
+          accessibilityLabel={tr('guardian.increase', { label })}
+          accessibilityState={{ disabled: value >= max }}
         >
-          <Ionicons name="add" size={18} color={t.brand} />
+          <Ionicons name="add" size={18} color={t.brandInk} />
         </TouchableOpacity>
       </View>
     </View>
@@ -871,7 +953,7 @@ StyleSheet.create({
       borderWidth: StyleSheet.hairlineWidth * 2,
       borderColor: t.brand,
     },
-    secondaryButtonText: { ...typeScale.label, color: t.brand },
+    secondaryButtonText: { ...typeScale.label, color: t.brandInk },
     problem: {
       flexDirection: 'row',
       gap: space.sm,
@@ -887,7 +969,7 @@ StyleSheet.create({
     // Tabular, and it matters here more than anywhere: this number changes ~7
     // times a second while the user watches it to pick a threshold.
     meterValue: { ...typeScale.metricSmall, fontSize: 13, color: t.text },
-    meterValueHot: { color: t.danger },
+    meterValueHot: { color: t.dangerInk },
     meterTrack: {
       height: 10,
       borderRadius: 5,
@@ -956,7 +1038,7 @@ StyleSheet.create({
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: t.lineSoft,
     },
-    linkText: { flex: 1, ...typeScale.bodyStrong, color: t.brand },
+    linkText: { flex: 1, ...typeScale.bodyStrong, color: t.brandInk },
     empty: {
       ...typeScale.small,
       color: t.textFaint,
