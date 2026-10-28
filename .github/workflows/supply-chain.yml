@@ -1,0 +1,66 @@
+name: supply-chain
+
+# =============================================================================
+# The injected-code scan, on EVERY branch.
+# =============================================================================
+# This is its own workflow rather than a job in `ci.yml`, and the reason is the
+# 21 October 2026 incident.
+#
+# `ci.yml` is `on: push: branches: [main]`. It carried a `supply-chain` job that
+# ran this exact script, and that job was correct and would have caught what
+# happened -- a ~13 KB obfuscated payload appended to `frontend/babel.config.js`
+# behind a long run of tabs, which `scan-injection.sh` fails on at its 2048-byte
+# limit for that file.
+#
+# It never ran. The payload was force-pushed to `develop`, `extra-works`,
+# `ishraq-dev`, `feature/sos-fix`, `feature/journey-guardian` and
+# `feature/test-v` inside twelve minutes, and to none of them did `ci.yml`
+# apply. `main` was left clean, which is the branch with the checks on it. The
+# payload then sat on five branches for eight days and was found by accident,
+# when a push was rejected.
+#
+# So the lesson is not "write a scanner" -- the scanner existed. It is **scan
+# every branch**, because a branch nobody watches is where this goes.
+#
+# `babel.config.js` executes on every Metro bundle and every Jest run, so a
+# teammate who pulls a poisoned branch and runs `npx jest` executes it. That is
+# why this needs to be cheap enough to run unconditionally: checkout plus one
+# bash script, no toolchain, a few seconds.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+  # A branch can also be poisoned by a force-push that triggers nothing anyone
+  # is watching, so this runs on a schedule as well -- 06:00 UTC daily, against
+  # the default branch. It is the backstop for the failure mode above.
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+# Deliberately NOT cancel-in-progress. A superseded run of a security scan is
+# still a result worth having: if someone pushes twice in a minute, the first
+# push is what the second one may be hiding.
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan for injected code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The script reads files as TEXT ONLY. It never imports, requires or
+      # executes anything it scans -- which is the whole point, because what it
+      # is looking for is code that executes when something touches it.
+      #
+      # In particular: no `npm install` and no `npm ci` anywhere in this job.
+      # `postinstall` is one of the vectors being scanned for.
+      - name: scan-injection.sh
+        run: bash scripts/scan-injection.sh
