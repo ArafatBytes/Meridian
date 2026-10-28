@@ -6,6 +6,36 @@ sight.
 
 ---
 
+## 0. Once per clone: turn the hooks on
+
+```bash
+git config core.hooksPath .githooks
+```
+
+**Do this before your first commit.** It installs `.githooks/pre-commit`, which refuses
+to commit injected code — it runs `scripts/scan-injection.sh`, which caps the size of
+every file that executes on build or on app start.
+
+It is not automatic, and it cannot be: git will not run a hook out of a fresh clone,
+because then cloning a repository would be enough to execute its code.
+
+> **Why this page opens with it.** `frontend/babel.config.js` claimed from 7 October
+> that this hook existed. It did not, on any machine. On 21 October a ~13 KB obfuscated
+> payload was appended to that same file and force-pushed to six branches; it runs on
+> **every Metro bundle and every Jest run**, so pulling a poisoned branch and typing
+> `npx jest` was enough to execute it. Nothing caught it locally, and `ci.yml` only
+> watched `main`. Both halves are fixed now — this hook, and the `supply-chain`
+> workflow that scans **every** branch daily — but the hook half needs the command above.
+
+Check a clone you are unsure about:
+
+```bash
+wc -c frontend/babel.config.js   # 636 bytes = clean. Thousands = stop and ask.
+bash scripts/scan-injection.sh   # exits 0 clean, 1 with findings
+```
+
+---
+
 ## 1. The one command
 
 **Windows**

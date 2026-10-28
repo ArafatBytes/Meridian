@@ -55,18 +55,18 @@ jobs:
           fi
 
   # ==========================================================================
-  # 1b. supply-chain — injected / obfuscated code
+  # 1b. supply-chain — MOVED, 29 Oct 2026
   # ==========================================================================
-  # Its own job so that when this is the red check, it is unmistakably a
-  # security finding rather than a failing test. frontend/babel.config.js
-  # carried obfuscated malware from the initial commit until S01b; it ran on
-  # every bundle and every Jest invocation.
-  supply-chain:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Scan for injected code
-        run: bash scripts/scan-injection.sh
+  # This job used to live here and now has its own workflow:
+  # `.github/workflows/supply-chain.yml`.
+  #
+  # It was moved because this file is `on: push: branches: [main]`, so the
+  # scan only ever ran for `main` — and on 21 October a payload was
+  # force-pushed to six other branches, where this job did not apply. It sat
+  # there for eight days. The scanner was right; its trigger was too narrow.
+  #
+  # The new workflow is `branches: ['**']` plus a daily schedule. Do not add a
+  # copy back here: one scanner, and it watches everything.
 
   # ==========================================================================
   # 2. frontend — tsc, eslint, jest
