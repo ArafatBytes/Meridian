@@ -138,21 +138,43 @@ done
 # -----------------------------------------------------------------------------
 # preinstall/postinstall/prepare run automatically on `npm install` and are a
 # standard supply-chain execution vector.
+#
+# The allowlist pins the **command**, not just the hook name. `postinstall`
+# existing is not the risk; `postinstall` quietly becoming `curl ... | sh` is,
+# and a name-only check would pass that. Each entry below was read and judged:
+#
+#   postinstall=patch-package   applies frontend/patches/*.patch, reviewed
+#
+# To add one, read what it runs first, then put the exact string here. Anything
+# not on this list is a finding, which is what makes this usable as a gate in
+# CI and in .githooks/pre-commit rather than a warning everybody learns to
+# scroll past.
+ALLOWED_HOOKS="postinstall=patch-package"
+
 say ""
 say "npm lifecycle hooks"
 HOOKS="$(python -c "
 import json,sys
 try: s=json.load(open('frontend/package.json',encoding='utf-8')).get('scripts',{})
 except Exception: sys.exit(0)
-print(' '.join(k for k in s if k in
- ('preinstall','install','postinstall','prepare','prepublish','prepublishOnly')))
+for k in ('preinstall','install','postinstall','prepare','prepublish','prepublishOnly'):
+    if k in s: print('%s=%s' % (k, s[k].strip()))
 " 2>/dev/null || true)"
-if [ -n "${HOOKS// /}" ]; then
-  say "  WARN  package.json defines: $HOOKS"
-  say "        These execute on npm install. Confirm each is intentional."
-  FINDINGS=$((FINDINGS+1))
-else
+if [ -z "${HOOKS//[[:space:]]/}" ]; then
   say "  ok    none"
+else
+  while IFS= read -r hook; do
+    [ -z "$hook" ] && continue
+    if printf '%s
+' "$ALLOWED_HOOKS" | grep -qxF "$hook"; then
+      say "  ok    $hook (allowlisted)"
+    else
+      say "  FAIL  $hook"
+      say "        Not on the allowlist. Read what it runs before trusting it;"
+      say "        if it is legitimate, add the exact string to ALLOWED_HOOKS."
+      FINDINGS=$((FINDINGS+1))
+    fi
+  done <<< "$HOOKS"
 fi
 
 # -----------------------------------------------------------------------------
