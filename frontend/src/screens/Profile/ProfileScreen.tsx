@@ -150,6 +150,12 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
       hint: 'Who an SOS reaches',
       onPress: () => navigation.navigate('EmergencyContacts'),
     },
+    {
+      icon: 'chatbubble-ellipses-outline',
+      title: 'SMS Safety Net',
+      hint: 'SOS and check-ins without internet',
+      onPress: () => navigation.navigate('SmsSafetyNet'),
+    },
   ];
 
   const safety: MenuItem[] = [

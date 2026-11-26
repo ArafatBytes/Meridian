@@ -1,0 +1,102 @@
+# =============================================================================
+# Meridian on the Contabo VPS (169.58.64.97) -- the Applink-allow-listed server
+# =============================================================================
+# The production stack from docker-compose.prod.yml, adapted to a server that
+# already runs other people's services (two n8n stacks). Three differences:
+#
+# 1. **No Caddy container.** Caddy already runs on the host (systemd) and owns
+#    ports 80/443 for the n8n sites. Meridian gets one site block in
+#    /etc/caddy/Caddyfile instead:
+#        meridian-backend.duckdns.org { reverse_proxy 127.0.0.1:8010 }
+#
+# 2. **The API listens on 127.0.0.1:8010 only.** Reachable through the host
+#    Caddy, never directly from the internet. Redis and OSRM publish nothing.
+#
+# 3. **Memory caps on every container.** The host has no swap; an unbounded
+#    container that ran it out of memory would take the n8n services down with
+#    it. Caps, not reservations -- tune them from `docker stats`.
+#
+# Run from /opt/meridian on the server:
+#     docker compose -f docker-compose.contabo.yml up -d --build
+# Project name is fixed to `meridian`, so every container, network and volume
+# is prefixed and nothing can collide with aab-n8n or fb-group-poster.
+# =============================================================================
+name: meridian
+
+x-backend-env: &backend-env
+  REDIS_HOST: redis
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CELERY_RESULT_BACKEND: redis://redis:6379/0
+  OSRM_BASE_URL: http://osrm:5000
+  PYTHONPATH: /app
+
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.api
+    image: meridian-api:prod
+    container_name: meridian-api
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment: *backend-env
+    ports:
+      - "127.0.0.1:8010:8000"
+    volumes:
+      - ./backend/logs:/app/logs
+      - ./backend/uploads:/app/uploads
+    mem_limit: 1g
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    image: meridian-worker:prod
+    container_name: meridian-worker
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment: *backend-env
+    volumes:
+      - model_cache:/cache
+      - ./backend/logs:/app/logs
+    mem_limit: 1800m
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    healthcheck:
+      disable: true
+
+  redis:
+    image: redis:7-alpine
+    container_name: meridian-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --save 60 1 --maxmemory 200mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  osrm:
+    image: osrm/osrm-backend@sha256:af5d4a83fb90086a43b1ae2ca22872e6768766ad5fcbb07a29ff90ec644ee409
+    container_name: meridian-osrm
+    restart: unless-stopped
+    volumes:
+      - ./osrm-data:/data:ro
+    command: osrm-routed --algorithm mld /data/bangladesh-latest.osrm
+    mem_limit: 2500m
+
+volumes:
+  redis_data:
+  model_cache:

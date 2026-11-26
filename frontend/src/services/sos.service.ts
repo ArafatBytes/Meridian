@@ -7,6 +7,13 @@
  */
 import apiService from './api.service';
 
+export interface SosSmsDelivery {
+  contact: string;
+  /** `sent` = accepted by Banglalink, no delivery report yet. */
+  state: 'delivered' | 'failed' | 'sent';
+  delivered_at: string | null;
+}
+
 export interface SosHistoryEntry {
   id: string;
   timestamp: string;
@@ -24,6 +31,8 @@ export interface SosHistoryEntry {
   recipient_count: number;
   police_station_count: number;
   video_attached: boolean;
+  /** SMS Safety Net texts for this alert, one per opted-in contact. */
+  sms?: SosSmsDelivery[];
 }
 
 export interface SosHistoryResponse {

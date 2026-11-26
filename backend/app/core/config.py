@@ -98,13 +98,26 @@ class Settings(BaseSettings):
     # CORS
     ALLOWED_ORIGINS: List[str] = ["http://localhost:3000"]
     
-    # SMS Gateways
-    CLOUDWAVEBD_API_KEY: str = ""
-    CLOUDWAVEBD_SENDER_ID: str = "Meridian"
-    CLOUDWAVEBD_API_URL: str = ""
-    TWILIO_ACCOUNT_SID: str = ""
-    TWILIO_AUTH_TOKEN: str = ""
-    TWILIO_PHONE_NUMBER: str = ""
+    # SMS Safety Net -- Applink (hSenid Mobile, Banglalink network).
+    #
+    # Replaces the CloudWaveBD and Twilio settings that sat here unused: nothing
+    # in the codebase ever sent through either. Applink is the only SMS path.
+    #
+    # Both credentials empty means the feature is OFF: the user endpoints answer
+    # 503 and nothing is ever sent. That is the default for every environment
+    # except the one server whose IP Applink has allow-listed -- a call from
+    # anywhere else fails with E1303 regardless.
+    #
+    # APPLINK_BASE_URL points at the hSenid mock server in local testing
+    # (`node scripts/mock-applink.mjs` in the Applink skill, port 8089).
+    APPLINK_APP_ID: str = ""
+    APPLINK_PASSWORD: str = ""
+    APPLINK_BASE_URL: str = "https://api.applink.com.bd"
+    APPLINK_SHORT_CODE: str = "21213"
+    APPLINK_KEYWORD: str = "meridian"
+    # 30s, not 15: live test 26 Nov, an MT send took longer than 15s to answer
+    # but WAS delivered, so a short timeout records delivered SMS as failed.
+    APPLINK_TIMEOUT_SECONDS: float = 30.0
     
     # Firebase
     FIREBASE_CREDENTIALS_PATH: str = "./firebase-credentials.json"

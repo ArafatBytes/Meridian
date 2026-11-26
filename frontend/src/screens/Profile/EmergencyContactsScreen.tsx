@@ -11,7 +11,12 @@ import {
   ScrollView,
   TouchableWithoutFeedback,
   Keyboard,
+  Share,
 } from 'react-native';
+import safetyNetService, {
+  ContactSms,
+  SafetyNetStatus,
+} from '../../services/safetyNet.service';
 import { Ionicons } from '@expo/vector-icons';
 // `expo-contacts/legacy`, not `expo-contacts`.
 //
@@ -68,6 +73,12 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  // SMS Safety Net: each contact's SMS state, from the server. Null while
+  // loading or when the server is unreachable -- the list still works, the
+  // SMS row just doesn't show.
+  const [safetyNet, setSafetyNet] = useState<SafetyNetStatus | null>(null);
+  const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     fetchEmergencyContacts();
@@ -75,9 +86,42 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
   const dialog = useDialog();
 
-  const fetchEmergencyContacts = async () => {
+  const fetchSmsStates = async () => {
     try {
-      setIsLoading(true);
+      setSafetyNet(await safetyNetService.status());
+    } catch {
+      setSafetyNet(null);
+    }
+  };
+
+  const smsFor = (contactId: string): ContactSms | undefined =>
+    safetyNet?.contacts.find(c => c.contact_id === contactId);
+
+  const inviteBySms = async (contact: EmergencyContact) => {
+    try {
+      setInvitingId(contact.id);
+      const invite = await safetyNetService.invite(contact.id);
+      // The phone's own share sheet: the traveller sends this from their own
+      // SMS or WhatsApp. Meridian never texts someone who hasn't opted in.
+      await Share.share({ message: invite.message });
+      fetchSmsStates();
+    } catch (error: any) {
+      dialog.show({
+        title: 'Could not create the invite',
+        message: error?.message || 'Try again in a moment.',
+        tone: 'danger',
+        icon: 'chatbubble-ellipses-outline',
+      });
+    } finally {
+      setInvitingId(null);
+    }
+  };
+
+  // `showSpinner` false for pull-to-refresh, which has its own indicator: the
+  // full-screen spinner would unmount the list mid-gesture.
+  const fetchEmergencyContacts = async (showSpinner = true) => {
+    try {
+      if (showSpinner) setIsLoading(true);
       const { data, error } = await supabase
         .from('emergency_contacts')
         .select('*')
@@ -86,6 +130,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
       if (error) throw error;
       setContacts(data || []);
+      await fetchSmsStates();
     } catch (error: any) {
       dialog.show({
         title: 'Could not load your contacts',
@@ -341,22 +386,72 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
     </View>
   );
 
+  const renderSmsRow = (item: EmergencyContact) => {
+    if (!safetyNet?.available) return null;
+    const sms = smsFor(item.id);
+    const state = sms?.status ?? 'none';
+    const busy = invitingId === item.id;
+
+    if (state === 'active') {
+      return (
+        <View style={styles.smsRow}>
+          <View style={[styles.smsBadge, { backgroundColor: t.okSoft }]}>
+            <Ionicons name="chatbubble" size={12} color={t.ok} />
+            <Text style={[styles.smsBadgeText, { color: t.ok }]}>SMS alerts on</Text>
+          </View>
+        </View>
+      );
+    }
+
+    const waiting = state === 'invited' && sms?.invite_code;
+    return (
+      <View style={styles.smsRow}>
+        {waiting ? (
+          <View style={[styles.smsBadge, { backgroundColor: t.warnSoft }]}>
+            <Ionicons name="time-outline" size={12} color={t.warn} />
+            <Text style={[styles.smsBadgeText, { color: t.warn }]}>
+              Waiting for them to text JOIN {sms?.invite_code}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.smsHint}>
+            {state === 'stopped' ? 'They turned SMS alerts off' : 'No SMS alerts yet'}
+          </Text>
+        )}
+        <TouchableOpacity
+          style={styles.smsInvite}
+          onPress={() => inviteBySms(item)}
+          disabled={busy}
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color={t.brand} />
+          ) : (
+            <Text style={styles.smsInviteText}>{waiting ? 'Resend' : 'Invite by SMS'}</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
   const renderContactItem = ({ item }: { item: EmergencyContact }) => (
-    <View style={styles.contactItem}>
-      <View style={styles.contactAvatar}>
-        <Ionicons name="person" size={24} color={t.onBrand} />
+    <View style={styles.contactCard}>
+      <View style={styles.contactItemRow}>
+        <View style={styles.contactAvatar}>
+          <Ionicons name="person" size={24} color={t.onBrand} />
+        </View>
+        <View style={styles.contactInfo}>
+          <Text style={styles.contactName}>{item.name}</Text>
+          <Text style={styles.contactPhone}>{item.phone}</Text>
+          <Text style={styles.contactEmail}>{item.email}</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={() => deleteEmergencyContact(item)}
+        >
+          <Ionicons name="trash-outline" size={24} color={t.danger} />
+        </TouchableOpacity>
       </View>
-      <View style={styles.contactInfo}>
-        <Text style={styles.contactName}>{item.name}</Text>
-        <Text style={styles.contactPhone}>{item.phone}</Text>
-        <Text style={styles.contactEmail}>{item.email}</Text>
-      </View>
-      <TouchableOpacity
-        style={styles.deleteButton}
-        onPress={() => deleteEmergencyContact(item)}
-      >
-        <Ionicons name="trash-outline" size={24} color={t.danger} />
-      </TouchableOpacity>
+      {renderSmsRow(item)}
     </View>
   );
 
@@ -396,6 +491,14 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
           contacts.length === 0 && styles.listContentEmpty,
         ]}
         ListEmptyComponent={renderEmptyState}
+        // Pull down to refresh: a contact's SMS state changes on *their*
+        // phone (they text JOIN), so this screen has to be able to re-ask.
+        refreshing={isRefreshing}
+        onRefresh={async () => {
+          setIsRefreshing(true);
+          await fetchEmergencyContacts(false);
+          setIsRefreshing(false);
+        }}
       />
 
       {/* Add Buttons.
@@ -563,13 +666,61 @@ StyleSheet.create({
       color: t.textSoft,
       textAlign: 'center',
     },
-    contactItem: {
+    contactCard: {
       ...glassSurface(t),
-      flexDirection: 'row',
-      alignItems: 'center',
       padding: space.xl,
       marginBottom: space.lg,
       ...lift(t, 1),
+    },
+    contactItemRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    // SMS Safety Net row, under each contact.
+    smsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: space.md,
+      paddingTop: space.md,
+      borderTopWidth: 1,
+      borderTopColor: t.lineSoft,
+      gap: space.sm,
+    },
+    smsBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: space.sm,
+      paddingVertical: 4,
+      borderRadius: radius.md,
+      flexShrink: 1,
+    },
+    smsBadgeText: {
+      ...type.small,
+      fontFamily: fontFamily.bodySemi,
+      // Wraps inside the badge instead of running out of it ("Waiting for
+      // them to text JOIN 279145" is longer than the space beside Resend).
+      flexShrink: 1,
+    },
+    smsHint: {
+      ...type.small,
+      color: t.textSoft,
+      flexShrink: 1,
+    },
+    smsInvite: {
+      paddingHorizontal: space.md,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: t.brand,
+      minWidth: 96,
+      alignItems: 'center',
+    },
+    smsInviteText: {
+      ...type.small,
+      color: t.brand,
+      fontFamily: fontFamily.bodySemi,
     },
     contactAvatar: {
       width: 50,

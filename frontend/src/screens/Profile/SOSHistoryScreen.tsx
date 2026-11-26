@@ -168,6 +168,27 @@ const SOSHistoryScreen: React.FC = () => {
                       } notified`}
                 </Text>
 
+                {/* SMS Safety Net: one line per contact texted, with whether
+                    Banglalink says it reached their phone. */}
+                {(entry.sms ?? []).map((s, i) => {
+                  const colour =
+                    s.state === 'delivered' ? t.ok : s.state === 'failed' ? t.danger : t.textSoft;
+                  const label =
+                    s.state === 'delivered'
+                      ? `SMS delivered${s.delivered_at ? ` ${new Date(s.delivered_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                      : s.state === 'failed'
+                        ? 'SMS not delivered'
+                        : 'SMS sent';
+                  return (
+                    <View key={`${entry.id}-sms-${i}`} style={styles.smsLine}>
+                      <Ionicons name="chatbubble-outline" size={12} color={colour} />
+                      <Text style={[styles.smsText, { color: colour }]}>
+                        {s.contact}: {label}
+                      </Text>
+                    </View>
+                  );
+                })}
+
                 <Text style={styles.coords}>
                   {/* Six decimals is about 10 cm, which is more precision than the
                       fix has. Five is the honest width for a phone GPS reading. */}
@@ -253,6 +274,8 @@ StyleSheet.create({
     pillText: { ...type.caption, fontFamily: fontFamily.bodySemi,},
     detail: { ...type.small, color: t.text },
     coords: { ...type.caption, color: t.textSoft },
+    smsLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    smsText: { ...type.caption, fontFamily: fontFamily.bodySemi },
     tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: 2 },
     tag: {
       flexDirection: 'row',

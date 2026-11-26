@@ -14,8 +14,11 @@ from app.schemas.sos import (
     SOSResponse,
     SOSHistoryEntry,
     SOSHistoryResponse,
+    SOSSmsDelivery,
 )
 from app.services.sos_service import sos_service
+from app.applink import service as applink_service
+from app.applink import store as applink_store
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +112,16 @@ async def trigger_sos(
             video_file=video,
             db=db,
             voice_activated=voice_activated,
+        )
+
+        # SMS Safety Net: text every contact who opted in by SMS. Started here,
+        # before the success check, because it must go out even when the email
+        # half failed -- that is exactly the case SMS is the backup for.
+        applink_service.spawn_sos_texts(
+            user_id=user_id,
+            incident_id=result.get("incident_id"),
+            lat=latitude,
+            lon=longitude,
         )
 
         if not result["success"]:
@@ -222,4 +235,28 @@ async def sos_history(
         {"user_id": current_user["user_id"], "limit": max(1, min(limit, 200))},
     )
     incidents = [_entry(row) for row in rows]
+
+    # SMS Safety Net: what happened to each SMS, per contact. One query for the
+    # whole page rather than one per incident.
+    texts = await applink_store.sos_deliveries(db, [i.id for i in incidents])
+    for incident in incidents:
+        incident.sms = [
+            SOSSmsDelivery(
+                contact=t["contact"] or "A contact",
+                state=_sms_state(t["status_code"], t["delivery_status"]),
+                delivered_at=t["delivered_at"],
+            )
+            for t in texts.get(incident.id, [])
+        ]
     return SOSHistoryResponse(count=len(incidents), incidents=incidents)
+
+
+def _sms_state(status_code: str | None, delivery_status: str | None) -> str:
+    """`delivered`, `failed` or `sent` (accepted, no delivery report yet)."""
+    if delivery_status == "DELIVERED":
+        return "delivered"
+    if delivery_status in ("EXPIRED", "DELETED", "UNDELIVERABLE", "REJECTED"):
+        return "failed"
+    if not (status_code or "").startswith("S"):
+        return "failed"
+    return "sent"

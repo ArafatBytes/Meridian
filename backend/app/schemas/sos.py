@@ -40,6 +40,14 @@ class SOSResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class SOSSmsDelivery(BaseModel):
+    """One SMS Safety Net text sent for an SOS, as the history screen shows it."""
+    contact: str
+    #: `delivered`, `failed`, or `sent` (accepted by Applink, no report yet).
+    state: str
+    delivered_at: Optional[datetime] = None
+
+
 class SOSHistoryEntry(BaseModel):
     """
     One past alert, as the history screen shows it. DEMO_PLAN.md D09, beat 9.
@@ -69,6 +77,8 @@ class SOSHistoryEntry(BaseModel):
     recipient_count: int = 0
     police_station_count: int = 0
     video_attached: bool = False
+    #: SMS Safety Net texts for this alert. Empty when none were sent.
+    sms: List[SOSSmsDelivery] = []
 
 
 class SOSHistoryResponse(BaseModel):

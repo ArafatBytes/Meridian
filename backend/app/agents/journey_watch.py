@@ -81,6 +81,7 @@ from typing import Any, Final
 from sqlalchemy import text
 
 from app.alerts.expo import HttpPushTransport, PushTransport, default_transport
+from app.applink import service as applink_service
 from app.contracts.agents import AgentContext, AgentResult, AgentStatus, BaseAgent
 from app.journeys.checkin import compose_check_in
 from app.journeys.deadline import CHECK_IN_WINDOW
@@ -511,6 +512,11 @@ class JourneyWatchAgent(BaseAgent):
                 # of `notices_failed` is what lets that number mean "go and
                 # look".
                 "nobody_to_tell",
+                # SMS Safety Net. Separate from the push and email counters: an
+                # SMS is a second channel on the same rung, not a rung of its own.
+                "sms_check_ins",
+                "sms_guardians",
+                "sms_failed",
             ),
             0.0,
         )
@@ -603,6 +609,14 @@ class JourneyWatchAgent(BaseAgent):
                     metrics["repeated"] += 1.0
                 else:
                     metrics["failed"] += 1.0
+                # SMS Safety Net: the same question by SMS, for a phone that has
+                # lost data or never had a push token. Only for subscribers.
+                if not ctx.dry_run:
+                    texted = await applink_service.text_check_in(
+                        ctx.db, journey_id=row.journey_id, user_id=row.user_id
+                    )
+                    if texted is not None:
+                        metrics["sms_check_ins" if texted else "sms_failed"] += 1.0
 
             # Ring three. The first ring that tells anybody else, and the first
             # that carries a location.
@@ -623,6 +637,14 @@ class JourneyWatchAgent(BaseAgent):
                     metrics["guardians_told"] += 1.0
                 else:
                     metrics["notices_failed"] += 1.0
+                # SMS Safety Net: the guardian by SMS too, if they opted in. An
+                # email at 11pm is read in the morning; a text is read now.
+                if not ctx.dry_run:
+                    texted = await applink_service.text_guardian(
+                        ctx.db, journey_id=row.journey_id
+                    )
+                    if texted is not None:
+                        metrics["sms_guardians" if texted else "sms_failed"] += 1.0
 
             # There is no ring four. `contacts_notified` is where the ladder
             # stops: the person who was named gets told, and the circle widens
