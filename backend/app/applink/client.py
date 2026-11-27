@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final, Literal
 
 import httpx
 
@@ -92,21 +92,54 @@ def normalize_status(value: object, *, default: str) -> str:
     return cleaned if cleaned in SUBSCRIPTION_STATES else default
 
 
-def is_configured() -> bool:
-    return bool(settings.APPLINK_APP_ID and settings.APPLINK_PASSWORD)
+#: Our two Applink apps. `main` is Meridian (APP_019172), the traveller's paid
+#: plan. `alerts` is MeriAlert (APP_019223), free, which emergency contacts
+#: subscribe to. Each has its own credentials, keyword and callbacks, and --
+#: because masking is per app -- its own opaque addresses: an address learnt
+#: through one app is only ever sent to through that same app.
+MAIN: Final = "main"
+ALERTS: Final = "alerts"
+App = Literal["main", "alerts"]
+
+
+def credentials(app: str = MAIN) -> tuple[str, str]:
+    if app == ALERTS:
+        return settings.APPLINK_ALERTS_APP_ID, settings.APPLINK_ALERTS_PASSWORD
+    return settings.APPLINK_APP_ID, settings.APPLINK_PASSWORD
+
+
+def keyword(app: str = MAIN) -> str:
+    return (settings.APPLINK_ALERTS_KEYWORD if app == ALERTS else settings.APPLINK_KEYWORD).lower()
+
+
+def is_configured(app: str = MAIN) -> bool:
+    app_id, password = credentials(app)
+    return bool(app_id and password)
+
+
+def contacts_app() -> App:
+    """The app new contacts join through: MeriAlert when it is set up."""
+    return ALERTS if is_configured(ALERTS) else MAIN
+
+
+def any_configured() -> bool:
+    return is_configured(MAIN) or is_configured(ALERTS)
 
 
 class ApplinkClient:
     def __init__(
         self,
         *,
+        app: str = MAIN,
         app_id: str | None = None,
         password: str | None = None,
         base_url: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._app_id = app_id if app_id is not None else settings.APPLINK_APP_ID
-        self._password = password if password is not None else settings.APPLINK_PASSWORD
+        default_id, default_password = credentials(app)
+        self.app = app
+        self._app_id = app_id if app_id is not None else default_id
+        self._password = password if password is not None else default_password
         self._http = httpx.AsyncClient(
             base_url=(base_url or settings.APPLINK_BASE_URL).rstrip("/"),
             timeout=settings.APPLINK_TIMEOUT_SECONDS,

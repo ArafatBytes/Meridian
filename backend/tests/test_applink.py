@@ -105,6 +105,8 @@ def _all_messages() -> list[str]:
         ),
         messages.all_clear(traveller=long_name),
         messages.join_confirmed(traveller=long_name),
+        messages.join_confirmed(traveller=long_name, app="alerts"),
+        messages.contact_help(),
         messages.join_failed(),
         messages.contact_stopped(travellers=["Rina", "Karim"]),
         messages.help_text(),
@@ -137,8 +139,15 @@ def test_no_message_assumes_a_gender() -> None:
 
 
 def test_invite_tells_the_contact_exactly_what_to_text() -> None:
-    text = messages.invite(traveller="Rina", code="482913")
+    text = messages.invite(traveller="Rina", code="482913", app="main")
     assert "MERIDIAN JOIN 482913" in text and "21213" in text
+
+
+def test_free_app_invite_puts_start_before_the_code() -> None:
+    # Applink answers a non-subscriber's text itself, so START must come first.
+    text = messages.invite(traveller="Rina", code="482913", app="alerts")
+    assert "free" in text
+    assert text.index("START mguard to 21213") < text.index("mguard join 482913")
 
 
 # ------------------------------------------------------------------- client

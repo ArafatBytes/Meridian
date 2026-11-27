@@ -1,11 +1,17 @@
 /**
- * SMS Safety Net -- turn on the no-data backup, by Banglalink OTP.
+ * SMS Safety Net -- Banglalink SMS as the no-data backup. Two parts:
  *
- * Three states, one screen:
+ *   1. Contact alerts, FREE   always shown. Contacts join the free MeriAlert app
+ *                             (START mguard, then their code) and get your SOS
+ *                             and missed-arrival alerts by SMS. Nothing to turn on.
+ *   2. Your phone by SMS      the paid plan, by OTP, in three states:
+ *        OFF       what it does and what it costs, then a number field
+ *        PENDING   "enter the code we sent to ...678"
+ *        ON        the text commands and Turn off
  *
- *   OFF       what it does and what it costs, then a number field
- *   PENDING   "enter the code we sent to ...678"
- *   ON        the text commands, contacts' SMS status, and Turn off
+ * Split because the two have different payers: a contact never pays for
+ * someone else's safety, and the traveller's plan is only for their own phone
+ * working without data.
  *
  * The price is stated **before** the number is entered, because verifying the
  * code subscribes the user (Applink activates the subscription on a successful
@@ -41,9 +47,9 @@ import safetyNetService, {
   SafetyNetStatus,
 } from '../../services/safetyNet.service';
 
-// What Banglalink actually charges: Tk 10 + tax, shown as Tk 13.90 in
-// Applink's own welcome SMS (live test, 26 Nov). Say the real number.
-const PRICE = 'Tk 10 a month (Tk 13.90 with tax)';
+// The plan is Tk 1 a day since 27 Nov (was Tk 10 a month). Banglalink adds tax
+// on top -- Tk 10 showed as Tk 13.90 in Applink's welcome SMS -- so say so.
+const PRICE = 'Tk 1 a day (+ tax)';
 
 /**
  * Open the phone's SMS app with the short code and the command already typed.
@@ -124,9 +130,9 @@ const SmsSafetyNetScreen: React.FC = () => {
 
   const confirmTurnOff = () => {
     dialog.show({
-      title: 'Turn off SMS Safety Net?',
+      title: 'Turn off your SMS plan?',
       message:
-        'You will stop being charged. Check-ins and SOS will no longer reach you or your contacts by SMS. Push and email keep working.',
+        'You will stop being charged. Check-ins by SMS and SOS by text stop working. Your contacts still get your SOS alerts by SMS, free. Push and email keep working.',
       tone: 'warn',
       icon: 'chatbubble-ellipses-outline',
       actions: [
@@ -159,6 +165,9 @@ const SmsSafetyNetScreen: React.FC = () => {
   const keyword = net?.keyword ?? 'MERIDIAN';
   const shortCode = net?.short_code ?? '21213';
   const activeContacts = net?.contacts.filter(c => c.status === 'active').length ?? 0;
+  const contactsAvailable = net?.contacts_available ?? net?.available ?? false;
+  const contactsFree = net?.contacts_free ?? false;
+  const contactKeyword = net?.contacts_keyword ?? keyword.toLowerCase();
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -191,42 +200,103 @@ const SmsSafetyNetScreen: React.FC = () => {
               </View>
             )}
 
-            {net && !net.available && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Coming soon</Text>
-                <Text style={styles.text}>
-                  SMS Safety Net is not switched on on this server yet.
+            {/* ---------------- Part 1: contact alerts (free, nothing to turn on) */}
+            <SectionLabel
+              styles={styles}
+              number="1"
+              title="Contact alerts"
+              tag={contactsFree ? 'FREE' : undefined}
+              tagColour={t.ok}
+              tagBg={t.okSoft}
+            />
+            <View style={styles.card}>
+              <View style={styles.row}>
+                <Ionicons name="people-outline" size={22} color={t.brand} />
+                <Text style={[styles.cardTitle, { flex: 1 }]}>
+                  Your contacts get your SOS by SMS
                 </Text>
               </View>
-            )}
+              <Bullet t={t} styles={styles}>
+                When you raise an SOS or miss an arrival, contacts who joined get an SMS with your
+                location.
+              </Bullet>
+              <Bullet t={t} styles={styles}>
+                They don't need the app or internet.
+                {contactsFree ? ' Free for them and for you.' : ''}
+              </Bullet>
+              <Bullet t={t} styles={styles}>
+                {contactsFree
+                  ? `To join, they text START ${contactKeyword} to ${shortCode}, then the code you send them.`
+                  : `To join, they text the code you send them to ${shortCode}.`}
+              </Bullet>
 
-            {/* What it is. Always shown, because it is also the "why" for a user
-                who already has it on. */}
+              {contactsAvailable ? (
+                <TouchableOpacity
+                  style={styles.contactsRow}
+                  onPress={() => navigation.navigate('EmergencyContacts')}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.strongText}>
+                      {activeContacts === 0
+                        ? 'No contact has joined yet'
+                        : `${activeContacts} of ${net?.contacts.length ?? 0} contacts get SMS alerts`}
+                    </Text>
+                    <Text style={styles.small}>
+                      {activeContacts === 0 ? 'Invite them from Emergency Contacts' : 'Manage or invite more'}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={t.textSoft} />
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.small}>Not switched on on this server yet.</Text>
+              )}
+              <Text style={styles.small}>Banglalink numbers only.</Text>
+            </View>
+
+            {/* ---------------- Part 2: the traveller's own phone (paid plan) */}
+            <SectionLabel
+              styles={styles}
+              number="2"
+              title="Your phone by SMS"
+              tag={PRICE}
+              tagColour={t.brand}
+              tagBg={`${t.brand}1A`}
+            />
             <View style={styles.card}>
               <View style={styles.row}>
                 <Ionicons name="chatbubbles-outline" size={22} color={t.brand} />
-                <Text style={styles.cardTitle}>Safety that works without internet</Text>
+                <Text style={[styles.cardTitle, { flex: 1 }]}>Safety without internet</Text>
               </View>
               <Bullet t={t} styles={styles}>
                 Journey check-ins reach you by SMS when your data is off.
               </Bullet>
               <Bullet t={t} styles={styles}>
-                Text {keyword} SOS to {shortCode} to raise an SOS from any phone.
+                Text {keyword} SOS to {shortCode} to raise an SOS from your phone, no internet
+                needed.
               </Bullet>
               <Bullet t={t} styles={styles}>
-                Emergency contacts on Banglalink who join get your SOS by SMS, without the app.
+                Answer a check-in by texting {keyword} SAFE.
               </Bullet>
               <Text style={styles.small}>
                 Banglalink numbers only. Push and email keep working as before.
               </Text>
             </View>
 
+            {net && !net.available && (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Coming soon</Text>
+                <Text style={styles.text}>
+                  The SMS plan is not switched on on this server yet.
+                </Text>
+              </View>
+            )}
+
             {net?.available && on && (
               <>
                 <View style={[styles.card, styles.onCard]}>
                   <View style={styles.row}>
                     <Ionicons name="checkmark-circle" size={22} color={t.ok} />
-                    <Text style={styles.cardTitle}>SMS Safety Net is on</Text>
+                    <Text style={styles.cardTitle}>Your SMS plan is on</Text>
                   </View>
                   <Text style={styles.text}>
                     Number ending {net.number_hint ?? '...'} · {PRICE} from your Banglalink balance.
@@ -261,26 +331,9 @@ const SmsSafetyNetScreen: React.FC = () => {
                     styles={styles}
                     shortCode={shortCode}
                     word={`STOP ${keyword.toLowerCase()}`}
-                    what="Turn SMS Safety Net off and stop the charge"
+                    what="Turn your SMS plan off and stop the charge"
                   />
                 </View>
-
-                <TouchableOpacity
-                  style={styles.card}
-                  onPress={() => navigation.navigate('EmergencyContacts')}
-                >
-                  <View style={styles.rowBetween}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.cardTitle}>Contacts with SMS alerts</Text>
-                      <Text style={styles.text}>
-                        {activeContacts === 0
-                          ? 'None yet. Invite your contacts so they get your SOS by SMS.'
-                          : `${activeContacts} of ${net.contacts.length} contacts will get SMS alerts.`}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={20} color={t.textSoft} />
-                  </View>
-                </TouchableOpacity>
 
                 <TouchableOpacity style={styles.offButton} onPress={confirmTurnOff} disabled={busy}>
                   <Text style={styles.offButtonText}>Turn off</Text>
@@ -290,7 +343,7 @@ const SmsSafetyNetScreen: React.FC = () => {
 
             {net?.available && !on && !waitingForCode && (
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>Turn it on</Text>
+                <Text style={styles.cardTitle}>Turn on your SMS plan</Text>
                 <Text style={styles.text}>
                   Costs <Text style={styles.strong}>{PRICE}</Text>, charged to your Banglalink
                   balance. Cancel any time here or by texting STOP {keyword.toLowerCase()} to {shortCode}.
@@ -324,7 +377,7 @@ const SmsSafetyNetScreen: React.FC = () => {
                 <Text style={styles.text}>
                   We sent a code by SMS to the number ending{' '}
                   {codeSentTo ?? net.number_hint ?? '...'}. It lasts 5 minutes. Entering it turns
-                  on SMS Safety Net for {PRICE}.
+                  on your SMS plan for {PRICE}.
                 </Text>
                 <TextInput
                   style={[styles.input, styles.codeInput]}
@@ -371,6 +424,28 @@ const Bullet: React.FC<{ t: Palette; styles: any; children: React.ReactNode }> =
   <View style={styles.bullet}>
     <Ionicons name="checkmark" size={16} color={t.brand} style={{ marginTop: 2 }} />
     <Text style={[styles.text, { flex: 1 }]}>{children}</Text>
+  </View>
+);
+
+/** "1  Contact alerts   [FREE]" -- the heading over each of the two parts. */
+const SectionLabel: React.FC<{
+  styles: any;
+  number: string;
+  title: string;
+  tag?: string;
+  tagColour: string;
+  tagBg: string;
+}> = ({ styles, number, title, tag, tagColour, tagBg }) => (
+  <View style={styles.sectionLabel}>
+    <View style={styles.sectionNumber}>
+      <Text style={styles.sectionNumberText}>{number}</Text>
+    </View>
+    <Text style={styles.sectionTitle}>{title}</Text>
+    {tag ? (
+      <View style={[styles.tag, { backgroundColor: tagBg }]}>
+        <Text style={[styles.tagText, { color: tagColour }]}>{tag}</Text>
+      </View>
+    ) : null}
   </View>
 );
 
@@ -438,6 +513,35 @@ const makeStyles = (t: Palette) =>
     onCard: { borderColor: t.ok, borderWidth: 1 },
     row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     rowBetween: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    sectionLabel: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      marginTop: space.sm,
+      marginBottom: -space.xs,
+    },
+    sectionNumber: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: t.brand,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sectionNumberText: { ...type.caption, fontFamily: fontFamily.bodySemi, color: t.onBrand },
+    sectionTitle: { ...type.bodyStrong, color: t.text, flexShrink: 1 },
+    tag: { borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+    tagText: { ...type.caption, fontFamily: fontFamily.bodySemi },
+    contactsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: t.line,
+      paddingTop: space.sm,
+      marginTop: space.xs,
+    },
+    strongText: { ...type.small, fontFamily: fontFamily.bodySemi, color: t.text },
     cardTitle: { ...type.bodyStrong, color: t.text },
     text: { ...type.small, color: t.text, lineHeight: 20 },
     strong: { fontFamily: fontFamily.bodySemi },

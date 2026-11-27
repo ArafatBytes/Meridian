@@ -1,10 +1,11 @@
 /**
  * SMS Safety Net -- Applink (Banglalink) SMS as a no-data backup.
  *
- * The traveller verifies a Banglalink number by OTP, which subscribes them to
- * the Tk10/month plan. Their emergency contacts opt in by texting a join code to
- * 21213, and from then on get SOS and missed-arrival alerts by SMS, with no app
- * and no data needed.
+ * Two parts. Contact alerts are free for everyone: an emergency contact on
+ * Banglalink texts START mguard and then their join code to 21213, and from then
+ * on gets SOS and missed-arrival alerts by SMS, with no app and no data. The
+ * traveller's own plan (Tk 1 a day, OTP-verified) makes *their* phone work
+ * without data: check-ins by SMS and SOS / SAFE by text.
  *
  * Everything goes through the backend: Applink only accepts calls from the
  * server's allow-listed IP, and its credentials must never be in the app.
@@ -35,6 +36,12 @@ export interface SafetyNetStatus {
   /** Last three digits of the verified number. */
   number_hint: string | null;
   contacts: ContactSms[];
+  /** Contacts can be invited (either Applink app is set up on the server). */
+  contacts_available?: boolean;
+  /** What contacts text to 21213: "mguard" (free app) or "meridian" (fallback). */
+  contacts_keyword?: string;
+  /** True when contacts join the free MeriAlert app. */
+  contacts_free?: boolean;
 }
 
 export interface Invite {

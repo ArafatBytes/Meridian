@@ -115,6 +115,14 @@ class Settings(BaseSettings):
     APPLINK_BASE_URL: str = "https://api.applink.com.bd"
     APPLINK_SHORT_CODE: str = "21213"
     APPLINK_KEYWORD: str = "meridian"
+    # The second Applink app, MeriAlert (APP_019223): free, for emergency
+    # contacts. Contacts subscribe with "START mguard" and every message *to a
+    # contact* goes out through it, so a contact never pays for someone else's
+    # safety. Empty means off: contacts then join through the main app, as
+    # before. Same short code, same allow-listed server IP.
+    APPLINK_ALERTS_APP_ID: str = ""
+    APPLINK_ALERTS_PASSWORD: str = ""
+    APPLINK_ALERTS_KEYWORD: str = "mguard"
     # 30s, not 15: live test 26 Nov, an MT send took longer than 15s to answer
     # but WAS delivered, so a short timeout records delivered SMS as failed.
     APPLINK_TIMEOUT_SECONDS: float = 30.0

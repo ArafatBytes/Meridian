@@ -387,8 +387,10 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const renderSmsRow = (item: EmergencyContact) => {
-    if (!safetyNet?.available) return null;
+    if (!(safetyNet?.contacts_available ?? safetyNet?.available)) return null;
     const sms = smsFor(item.id);
+    const shortCode = safetyNet?.short_code ?? '21213';
+    const contactKeyword = safetyNet?.contacts_keyword ?? 'meridian';
     const state = sms?.status ?? 'none';
     const busy = invitingId === item.id;
 
@@ -404,31 +406,41 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
     }
 
     const waiting = state === 'invited' && sms?.invite_code;
+    // Through the free app it is two texts, START first: Applink answers a
+    // non-subscriber's text itself, so the code alone would never reach us.
+    const howTo = !waiting
+      ? null
+      : safetyNet?.contacts_free
+        ? `They text START ${contactKeyword} to ${shortCode}, then ${contactKeyword} join ${sms?.invite_code}.`
+        : `They text ${contactKeyword.toUpperCase()} JOIN ${sms?.invite_code} to ${shortCode}.`;
     return (
-      <View style={styles.smsRow}>
-        {waiting ? (
-          <View style={[styles.smsBadge, { backgroundColor: t.warnSoft }]}>
-            <Ionicons name="time-outline" size={12} color={t.warn} />
-            <Text style={[styles.smsBadgeText, { color: t.warn }]}>
-              Waiting for them to text JOIN {sms?.invite_code}
-            </Text>
-          </View>
-        ) : (
-          <Text style={styles.smsHint}>
-            {state === 'stopped' ? 'They turned SMS alerts off' : 'No SMS alerts yet'}
-          </Text>
-        )}
-        <TouchableOpacity
-          style={styles.smsInvite}
-          onPress={() => inviteBySms(item)}
-          disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator size="small" color={t.brand} />
+      <View>
+        <View style={styles.smsRow}>
+          {waiting ? (
+            <View style={[styles.smsBadge, { backgroundColor: t.warnSoft }]}>
+              <Ionicons name="time-outline" size={12} color={t.warn} />
+              <Text style={[styles.smsBadgeText, { color: t.warn }]}>Waiting for them to join</Text>
+            </View>
           ) : (
-            <Text style={styles.smsInviteText}>{waiting ? 'Resend' : 'Invite by SMS'}</Text>
+            <Text style={styles.smsHint}>
+              {state === 'stopped' ? 'They turned SMS alerts off' : 'No SMS alerts yet'}
+            </Text>
           )}
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.smsInvite}
+            onPress={() => inviteBySms(item)}
+            disabled={busy}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={t.brand} />
+            ) : (
+              <Text style={styles.smsInviteText}>
+                {waiting ? 'Resend' : state === 'stopped' ? 'Invite again' : 'Invite by SMS'}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+        {howTo && <Text style={[styles.smsHint, styles.smsHowTo]}>{howTo}</Text>}
       </View>
     );
   };
@@ -703,6 +715,7 @@ StyleSheet.create({
       // them to text JOIN 279145" is longer than the space beside Resend).
       flexShrink: 1,
     },
+    smsHowTo: { marginTop: space.xs, ...type.caption },
     smsHint: {
       ...type.small,
       color: t.textSoft,
