@@ -645,7 +645,7 @@ ${message}`,
       {/* Header. In the desktop settings pane the pane draws the title. */}
       {!embedded && (
         <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Go back"
             style={styles.backButton}
             onPress={() => navigation.goBack()}
           >

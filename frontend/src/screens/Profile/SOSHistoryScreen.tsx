@@ -135,7 +135,7 @@ const SOSHistoryScreen: React.FC = () => {
       {!embedded && <Aurora intensity="ambient" />}
       {!embedded && (
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+          <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} hitSlop={12}>
             <Ionicons name="arrow-back" size={24} color={t.text} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>SOS History</Text>

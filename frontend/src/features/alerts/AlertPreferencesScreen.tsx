@@ -257,7 +257,7 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityLabel="Go back" style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Alerts</Text>
@@ -466,6 +466,7 @@ const Row: React.FC<{
       <Text style={styles.rowSubtitle}>{subtitle}</Text>
     </View>
     <Switch
+      accessibilityLabel={title}
       value={value}
       onValueChange={onChange}
       trackColor={{ false: t.line, true: t.brandStrong }}

@@ -35,7 +35,7 @@
 
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { AppBlurView as BlurView } from './AppBlurView';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useTheme } from '../../theme/ThemeProvider';

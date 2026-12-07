@@ -769,7 +769,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
           // Web wide: the header is the top of the form card, not a full-width bar.
           wide && { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, paddingTop: space.lg },
         ]}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
@@ -795,6 +795,8 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
             {CRIME_CATEGORIES.map(category => (
               <TouchableOpacity
                 key={category.id}
+                accessibilityLabel={category.label}
+                accessibilityState={{ selected: selectedCategory === category.id }}
                 style={[
                   styles.categoryCard,
                   selectedCategory === category.id && styles.categoryCardActive,

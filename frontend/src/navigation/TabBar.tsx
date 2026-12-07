@@ -54,7 +54,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { AppBlurView as BlurView } from '../components/motion/AppBlurView';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -64,6 +64,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { useAnimatedValue } from '../components/motion/useAnimatedValue';
 import { useBlurProps, useHasBlur } from '../components/motion/BlurTarget';
 import { TAB_BAR_HEIGHT as BAR_HEIGHT } from './metrics';
+import { isWeb } from '../platform/responsive';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -84,7 +85,14 @@ export const TabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, naviga
   // undefined until that navigator has initialised, which reads correctly as
   // "not pushed".
   const nested = state.routes[state.index]?.state;
-  const pushed = typeof nested?.index === 'number' && nested.index > 0;
+  // Web only: a deep link or reload on /profile/contacts starts that stack with the
+  // detail screen as its first route (index 0), which is still a pushed screen.
+  const onDetail =
+    isWeb &&
+    state.routes[state.index]?.name !== 'Map' &&
+    !!nested?.routes?.[nested.index ?? 0] &&
+    !['MyReports', 'ProfileView'].includes(nested.routes[nested.index ?? 0].name);
+  const pushed = (typeof nested?.index === 'number' && nested.index > 0) || onDetail;
 
   // One driver for the pill, in *tab index* units rather than pixels, so a
   // rotation or width change does not need the animation restarted.

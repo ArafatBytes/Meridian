@@ -511,7 +511,7 @@ const ReportDetailsScreen: React.FC<Props> = ({
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           style={styles.headerButton}
           onPress={() => navigation.goBack()}
         >

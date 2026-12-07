@@ -29,7 +29,7 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
+import { AppBlurView as BlurView } from './AppBlurView';
 import * as Haptics from 'expo-haptics';
 
 import { useTheme, type ThemePreference } from '../../theme/ThemeProvider';

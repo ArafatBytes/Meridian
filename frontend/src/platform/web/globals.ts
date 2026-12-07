@@ -22,7 +22,8 @@ body { -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antiali
 /* Keyboard focus only: mouse clicks stay clean, Tab shows a clear ring. */
 :focus { outline: none; }
 :focus-visible { outline: 2px solid var(--m-brand); outline-offset: 2px; border-radius: 6px; }
-input:focus-visible, textarea:focus-visible { outline: none; }
+/* Bare inputs get an inset ring; Field draws its own and switches this one off inline. */
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--m-brand); outline-offset: -2px; }
 /* Slim scrollbars that follow the theme. */
 * { scrollbar-width: thin; scrollbar-color: var(--m-thumb) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }

@@ -13,7 +13,7 @@
  * that has since changed, fails server-side with this screen's cooperation or
  * without it.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -291,6 +291,14 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   };
 
+  const viewport = useRef(0);
+  const contentH = useRef(0);
+  const fitCheck = () => {
+    if (viewport.current > 0 && contentH.current > 0 && contentH.current <= viewport.current + 48) {
+      setReadToEnd(true);
+    }
+  };
+
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
     if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 48) {
@@ -331,11 +339,11 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={[styles.header, { paddingTop: insets.top + space.sm }, bodyWidth]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconButton}>
+        <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.iconButton}>
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>General Diary</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('GdProfile')} style={styles.iconButton}>
+        <TouchableOpacity accessibilityLabel="Your GD details" onPress={() => navigation.navigate('GdProfile')} style={styles.iconButton}>
           <Ionicons name="person-circle-outline" size={24} color={t.text} />
         </TouchableOpacity>
       </View>
@@ -344,6 +352,10 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }, bodyWidth]}
         onScroll={onScroll}
         scrollEventThrottle={64}
+        // A draft that fits the window never scrolls, so on a laptop nothing would
+        // ever unlock Approve. Web only: phones keep the scroll-to-end rule as is.
+        onLayout={isWeb ? e => { viewport.current = e.nativeEvent.layout.height; fitCheck(); } : undefined}
+        onContentSizeChange={isWeb ? (_w, h) => { contentH.current = h; fitCheck(); } : undefined}
         keyboardShouldPersistTaps="handled"
       >
         {/* The official form has an identity block above the narrative, and we
@@ -507,11 +519,11 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
                   You are the one signing this. Read it to the end, then approve it.
                 </Text>
                 <TouchableOpacity
-                  style={[styles.primaryButton, !readToEnd && styles.buttonDisabled]}
+                  style={[styles.primaryButton, !readToEnd && styles.buttonDisabled, !readToEnd && isWeb && { backgroundColor: t.fillSoft }]}
                   onPress={approve}
                   disabled={!readToEnd || editing}
                 >
-                  <Text style={styles.primaryButtonText}>
+                  <Text style={[styles.primaryButtonText, !readToEnd && isWeb && { color: t.textSoft }]}>
                     {readToEnd ? 'I have read this — approve' : 'Scroll to the end to approve'}
                   </Text>
                 </TouchableOpacity>

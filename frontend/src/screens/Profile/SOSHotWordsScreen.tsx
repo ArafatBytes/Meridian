@@ -273,7 +273,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
       {/* Header with Back Button. The desktop settings pane draws its own. */}
       {!embedded && (
         <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityLabel="Go back"
             style={styles.backButton}
             onPress={() => navigation.goBack()}
           >

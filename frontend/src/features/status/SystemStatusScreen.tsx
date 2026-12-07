@@ -152,7 +152,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
           translucent over — see theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <View style={[styles.header, { paddingTop: insets.top + space.lg }, bodyWidth]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityLabel="Go back" style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>System status</Text>
@@ -230,7 +230,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
 
                   <Text style={styles.cardMeta}>
-                    Last ran {describeAge(agent.secondsSinceLastRun)}
+                    {agent.secondsSinceLastRun == null ? 'Has not run yet' : `Last ran ${describeAge(agent.secondsSinceLastRun)}`}
                     {cadence ? ` · runs ${cadence}` : ''}
                   </Text>
 
@@ -269,7 +269,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
                 clock time is also simply better: it stays correct however long
                 the screen sits open, where a frozen relative age would not. */}
             <Text style={styles.footnote}>
-              Checked at {fleet.checkedAt.toLocaleTimeString()}.
+              Checked at {fleet.checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
               {isWeb ? '' : ' Pull down to check again.'}
             </Text>
             {isWeb ? (
