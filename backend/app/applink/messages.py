@@ -19,7 +19,6 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app.applink.client import ALERTS, MAIN, contacts_app, keyword
 from app.core.config import settings
 
 DHAKA = ZoneInfo("Asia/Dhaka")
@@ -67,23 +66,23 @@ def cmd(word: str) -> str:
     return _to().format(word)
 
 
-def stop_cmd(app: str = MAIN) -> str:
+def stop_cmd() -> str:
     """
     `"STOP meridian to 21213"`. Action first, unlike our own commands: STOP is
     Applink's platform keyword, handled by Banglalink itself (live test, 26 Nov),
     and that is the spelling its own SMS teaches people.
     """
-    return f"STOP {keyword(app)} to {settings.APPLINK_SHORT_CODE}"
+    return f"STOP {settings.APPLINK_KEYWORD.lower()} to {settings.APPLINK_SHORT_CODE}"
 
 
-def start_cmd(app: str = ALERTS) -> str:
-    """`"START mguard to 21213"`: Applink's platform keyword, like STOP."""
-    return f"START {keyword(app)} to {settings.APPLINK_SHORT_CODE}"
+def start_cmd() -> str:
+    """`"START meridian to 21213"`: Applink's platform keyword, like STOP."""
+    return f"START {settings.APPLINK_KEYWORD.lower()} to {settings.APPLINK_SHORT_CODE}"
 
 
-def join_cmd(code: str, app: str) -> str:
-    """`"mguard join 482913"`: our own command, so keyword first."""
-    return f"{keyword(app)} join {code}"
+def join_cmd(code: str) -> str:
+    """`"meridian join 482913"`: our own command, so keyword first."""
+    return f"{settings.APPLINK_KEYWORD.lower()} join {code}"
 
 
 # --------------------------------------------------------------------- SOS
@@ -150,10 +149,10 @@ def nothing_to_answer() -> str:
 # -------------------------------------------------------------- contacts
 
 
-def join_confirmed(*, traveller: str | None, app: str = MAIN) -> str:
+def join_confirmed(*, traveller: str | None) -> str:
     return fit(
         f"Meridian: you will get an SMS if {name(traveller)} needs help. "
-        f"To opt out text {stop_cmd(app)}."
+        f"To opt out text {stop_cmd()}."
     )
 
 
@@ -166,36 +165,58 @@ def contact_stopped(*, travellers: list[str | None]) -> str:
     return fit(f"Meridian: you will no longer get alerts for {who}.")
 
 
-def contact_help() -> str:
-    """Any MeriAlert text we don't act on. Contacts only receive; they can't raise an SOS."""
+def stop_failed() -> str:
+    """We could not cancel the plan, so they may still be charged: say how to stop it."""
     return fit(
-        f"Meridian Alerts: you get a free SMS if someone you protect needs help. "
-        f"To link: {join_cmd('CODE', ALERTS)}. To stop: {stop_cmd(ALERTS)}."
+        f"Meridian: we could not stop your plan, so you may still be charged. Text {stop_cmd()}."
     )
 
 
-def invite(*, traveller: str | None, code: str, app: str | None = None) -> str:
+def how_to_start() -> str:
+    """Information only. The price, then START and A, is how someone agrees to the charge."""
+    return fit(
+        f"Meridian SMS costs {settings.APPLINK_PRICE}, renewed daily. "
+        f"If yours is off, text {start_cmd()}, then reply A."
+    )
+
+
+def otp_already_registered() -> str:
+    """
+    Shown in the app, not sent by SMS, so there is no 160-character limit.
+
+    Waiting won't help, so it doesn't say to try again later. It gives the cost
+    and what stops meanwhile before anyone decides. "Looks like", because
+    Applink doesn't document the code this is based on.
+    """
+    return (
+        "It looks like this number already has Meridian SMS, so we can't send it a code. "
+        f"To use it here, text {stop_cmd()} from that phone and wait for the confirmation, "
+        f"then try again. Turning it on again may cost another {settings.APPLINK_PRICE}. "
+        "Any alerts it gets as someone's contact stay off until then."
+    )
+
+
+def invite(*, traveller: str | None, code: str) -> str:
     """
     Not sent through Applink. The app puts this in the phone's own share sheet,
     so the traveller sends it from their own SMS or WhatsApp to the contact.
+    So it has no 160-character limit, and is spelled out in steps.
 
-    Through MeriAlert it is two texts: START subscribes them (free, Applink's
-    own keyword), then the join code links them to this traveller. START has to
-    come first -- Applink answers a non-subscriber's text itself and we never
-    see it.
+    - The price comes before the steps: Applink's "reply A" prompt does not
+      state one, and nobody can agree to a charge they haven't seen.
+    - START and A come before the code: Applink answers a non-subscriber's text
+      itself and we never see it (live tests, 26 and 30 Nov).
     """
-    app = app or contacts_app()
-    if app == ALERTS:
-        return (
-            f"{name(traveller)} added you as an emergency contact on Meridian. "
-            f"To get a free SMS if they need help, text {start_cmd(ALERTS)}, "
-            f"then text {join_cmd(code, ALERTS)} to {settings.APPLINK_SHORT_CODE}. "
-            f"Banglalink only."
-        )
     return (
         f"{name(traveller)} added you as an emergency contact on Meridian. "
-        f"To get an SMS if they need help, text {settings.APPLINK_KEYWORD.upper()} JOIN {code} "
-        f"to {settings.APPLINK_SHORT_CODE} (Banglalink only)."
+        f"You can get an SMS if they need help (Banglalink only).\n"
+        f"Cost: {settings.APPLINK_PRICE} from your balance. "
+        f"Renews daily until you text {stop_cmd()}.\n"
+        f"If you agree:\n"
+        f"1. Text {start_cmd()}\n"
+        f"2. Reply A to the SMS you get, within 60 minutes\n"
+        f"3. Text {join_cmd(code)} to {settings.APPLINK_SHORT_CODE}\n"
+        f"Already have Meridian SMS on this number? Only do step 3."
     )
 
 
@@ -203,15 +224,10 @@ def invite(*, traveller: str | None, code: str, app: str | None = None) -> str:
 
 
 def help_text() -> str:
-    contacts = (
-        f"Contacts: START {keyword(ALERTS)}."
-        if contacts_app() == ALERTS
-        else f"Contacts: {settings.APPLINK_KEYWORD.upper()} JOIN code."
-    )
+    word = settings.APPLINK_KEYWORD.upper()
     return fit(
-        f"Meridian, text to {settings.APPLINK_SHORT_CODE}: "
-        f"{settings.APPLINK_KEYWORD.upper()} SOS or {settings.APPLINK_KEYWORD.upper()} SAFE. "
-        f"{contacts} To stop: STOP {settings.APPLINK_KEYWORD.lower()}."
+        f"Meridian, text to {settings.APPLINK_SHORT_CODE}: {word} SOS or {word} SAFE. "
+        f"Contacts: {word} JOIN code. To stop: STOP {word.lower()}."
     )
 
 

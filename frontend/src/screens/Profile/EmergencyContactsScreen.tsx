@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import safetyNetService, {
   ContactSms,
+  DEFAULT_PRICE,
+  joinSteps,
   SafetyNetStatus,
 } from '../../services/safetyNet.service';
 import { Ionicons } from '@expo/vector-icons';
@@ -338,12 +340,25 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const deleteEmergencyContact = (contact: EmergencyContact) => {
+    // Removing a contact can't end their plan: it's theirs, and may also cover
+    // their own phone or other people's alerts. So say how they can stop paying.
+    // Anyone invited may have subscribed without finishing, so not just "active".
+    // Shown too when their SMS state couldn't be loaded, rather than guessing.
+    const smsState = smsFor(contact.id)?.status;
+    const mayBePaying =
+      safetyNet === null ||
+      (safetyNet.available && (smsState === 'active' || smsState === 'invited'));
+    const stopHint = `STOP ${(safetyNet?.keyword ?? 'meridian').toLowerCase()} to ${safetyNet?.short_code ?? '21213'}`;
     dialog.show({
       title: `Remove ${contact.name}?`,
       // Names the consequence, because this list is what an SOS actually
       // sends to. Somebody removing their last contact should know the
       // button stops reaching anybody.
-      message: 'They will no longer be told when you raise an SOS or go quiet on a journey.',
+      message:
+        'They will no longer be told when you raise an SOS or go quiet on a journey.' +
+        (mayBePaying
+          ? ` If they have the SMS plan, removing them won't stop their daily charge. If they no longer need it, ask them to text ${stopHint}.`
+          : ''),
       tone: 'danger',
       icon: 'person-remove-outline',
       actions: [
@@ -387,10 +402,10 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const renderSmsRow = (item: EmergencyContact) => {
-    if (!(safetyNet?.contacts_available ?? safetyNet?.available)) return null;
+    if (!safetyNet?.available) return null;
     const sms = smsFor(item.id);
-    const shortCode = safetyNet?.short_code ?? '21213';
-    const contactKeyword = safetyNet?.contacts_keyword ?? 'meridian';
+    const { short_code: shortCode, keyword } = safetyNet;
+    const price = safetyNet.price ?? DEFAULT_PRICE;
     const state = sms?.status ?? 'none';
     const busy = invitingId === item.id;
 
@@ -406,13 +421,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
     }
 
     const waiting = state === 'invited' && sms?.invite_code;
-    // Through the free app it is two texts, START first: Applink answers a
-    // non-subscriber's text itself, so the code alone would never reach us.
-    const howTo = !waiting
-      ? null
-      : safetyNet?.contacts_free
-        ? `They text START ${contactKeyword} to ${shortCode}, then ${contactKeyword} join ${sms?.invite_code}.`
-        : `They text ${contactKeyword.toUpperCase()} JOIN ${sms?.invite_code} to ${shortCode}.`;
+    const steps = waiting ? joinSteps(keyword, shortCode, sms?.invite_code) : [];
     return (
       <View>
         <View style={styles.smsRow}>
@@ -423,7 +432,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           ) : (
             <Text style={styles.smsHint}>
-              {state === 'stopped' ? 'They turned SMS alerts off' : 'No SMS alerts yet'}
+              {state === 'stopped' ? 'Their SMS alerts are off' : 'No SMS alerts yet'}
             </Text>
           )}
           <TouchableOpacity
@@ -440,7 +449,13 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
             )}
           </TouchableOpacity>
         </View>
-        {howTo && <Text style={[styles.smsHint, styles.smsHowTo]}>{howTo}</Text>}
+        {steps.length > 0 && (
+          <Text style={[styles.smsHint, styles.smsHowTo]}>
+            {`They pay ${price}, renewed daily until they text STOP ${keyword.toLowerCase()} to ${shortCode}.\n`}
+            {steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}
+            {'\nIf their number already has this plan, they only need step 3.'}
+          </Text>
+        )}
       </View>
     );
   };

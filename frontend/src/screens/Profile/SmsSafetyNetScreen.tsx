@@ -1,17 +1,16 @@
 /**
- * SMS Safety Net -- Banglalink SMS as the no-data backup. Two parts:
+ * SMS Safety Net -- Banglalink SMS as the no-data backup. One plan, two uses:
  *
- *   1. Contact alerts, FREE   always shown. Contacts join the free MeriAlert app
- *                             (START mguard, then their code) and get your SOS
- *                             and missed-arrival alerts by SMS. Nothing to turn on.
- *   2. Your phone by SMS      the paid plan, by OTP, in three states:
+ *   1. Contact alerts      always shown. Contacts join by text and get your SOS
+ *                          and missed-arrival alerts by SMS. Each contact pays
+ *                          for their own plan; you don't need one for this.
+ *   2. Your phone by SMS   your own plan, by OTP, in three states:
  *        OFF       what it does and what it costs, then a number field
  *        PENDING   "enter the code we sent to ...678"
  *        ON        the text commands and Turn off
  *
- * Split because the two have different payers: a contact never pays for
- * someone else's safety, and the traveller's plan is only for their own phone
- * working without data.
+ * It is the same plan either way, so ending it on a number also ends any alerts
+ * that number gets as someone's contact. Turning it off says so first.
  *
  * The price is stated **before** the number is entered, because verifying the
  * code subscribes the user (Applink activates the subscription on a successful
@@ -43,13 +42,11 @@ import { fontFamily, radius, space, type } from '../../theme/type';
 import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
 import safetyNetService, {
+  DEFAULT_PRICE,
   isBanglalink,
+  joinSteps,
   SafetyNetStatus,
 } from '../../services/safetyNet.service';
-
-// The plan is Tk 1 a day since 27 Nov (was Tk 10 a month). Banglalink adds tax
-// on top -- Tk 10 showed as Tk 13.90 in Applink's welcome SMS -- so say so.
-const PRICE = 'Tk 1 a day (+ tax)';
 
 /**
  * Open the phone's SMS app with the short code and the command already typed.
@@ -132,7 +129,7 @@ const SmsSafetyNetScreen: React.FC = () => {
     dialog.show({
       title: 'Turn off your SMS plan?',
       message:
-        'You will stop being charged. Check-ins by SMS and SOS by text stop working. Your contacts still get your SOS alerts by SMS, free. Push and email keep working.',
+        "The daily charge stops. SOS by text and check-ins by SMS will stop working. If this number gets SMS alerts as someone's emergency contact, those stop too. Your own contacts still get alerts if their plans are on. Push and email keep working.",
       tone: 'warn',
       icon: 'chatbubble-ellipses-outline',
       actions: [
@@ -165,9 +162,8 @@ const SmsSafetyNetScreen: React.FC = () => {
   const keyword = net?.keyword ?? 'MERIDIAN';
   const shortCode = net?.short_code ?? '21213';
   const activeContacts = net?.contacts.filter(c => c.status === 'active').length ?? 0;
-  const contactsAvailable = net?.contacts_available ?? net?.available ?? false;
-  const contactsFree = net?.contacts_free ?? false;
-  const contactKeyword = net?.contacts_keyword ?? keyword.toLowerCase();
+  const price = net?.price ?? DEFAULT_PRICE;
+  const stopCommand = `STOP ${keyword.toLowerCase()}`;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -187,7 +183,9 @@ const SmsSafetyNetScreen: React.FC = () => {
       ) : (
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          // On Android too: the app draws edge to edge, so the system doesn't
+          // shrink the screen for the keyboard, and it covered both fields.
+          behavior="padding"
         >
           <ScrollView
             contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}
@@ -200,14 +198,14 @@ const SmsSafetyNetScreen: React.FC = () => {
               </View>
             )}
 
-            {/* ---------------- Part 1: contact alerts (free, nothing to turn on) */}
+            {/* ---------------- Part 1: contact alerts (each contact's own plan) */}
             <SectionLabel
               styles={styles}
               number="1"
               title="Contact alerts"
-              tag={contactsFree ? 'FREE' : undefined}
-              tagColour={t.ok}
-              tagBg={t.okSoft}
+              tag="Contact pays"
+              tagColour={t.brand}
+              tagBg={`${t.brand}1A`}
             />
             <View style={styles.card}>
               <View style={styles.row}>
@@ -221,16 +219,26 @@ const SmsSafetyNetScreen: React.FC = () => {
                 location.
               </Bullet>
               <Bullet t={t} styles={styles}>
-                They don't need the app or internet.
-                {contactsFree ? ' Free for them and for you.' : ''}
+                They don't need the app or internet. You don't need your own plan for this.
               </Bullet>
               <Bullet t={t} styles={styles}>
-                {contactsFree
-                  ? `To join, they text START ${contactKeyword} to ${shortCode}, then the code you send them.`
-                  : `To join, they text the code you send them to ${shortCode}.`}
+                Each contact pays <Text style={styles.strong}>{price}</Text> from their Banglalink
+                balance. It renews daily until they text {stopCommand} to {shortCode}. Make sure
+                they agree first.
               </Bullet>
+              <View style={styles.steps}>
+                <Text style={styles.strongText}>How they join</Text>
+                {joinSteps(keyword, shortCode).map((step, i) => (
+                  <Text key={step} style={styles.text}>
+                    {i + 1}. {step}
+                  </Text>
+                ))}
+                <Text style={styles.small}>
+                  If their number already has this plan, they only need step 3.
+                </Text>
+              </View>
 
-              {contactsAvailable ? (
+              {net?.available ? (
                 <TouchableOpacity
                   style={styles.contactsRow}
                   onPress={() => navigation.navigate('EmergencyContacts')}
@@ -250,7 +258,9 @@ const SmsSafetyNetScreen: React.FC = () => {
               ) : (
                 <Text style={styles.small}>Not switched on on this server yet.</Text>
               )}
-              <Text style={styles.small}>Banglalink numbers only.</Text>
+              <Text style={styles.small}>
+                Banglalink numbers only. Email alerts don't need this plan.
+              </Text>
             </View>
 
             {/* ---------------- Part 2: the traveller's own phone (paid plan) */}
@@ -258,7 +268,7 @@ const SmsSafetyNetScreen: React.FC = () => {
               styles={styles}
               number="2"
               title="Your phone by SMS"
-              tag={PRICE}
+              tag={price}
               tagColour={t.brand}
               tagBg={`${t.brand}1A`}
             />
@@ -276,6 +286,10 @@ const SmsSafetyNetScreen: React.FC = () => {
               </Bullet>
               <Bullet t={t} styles={styles}>
                 Answer a check-in by texting {keyword} SAFE.
+              </Bullet>
+              <Bullet t={t} styles={styles}>
+                Turn this on first, and the same number can then join as someone's emergency
+                contact. You don't pay twice.
               </Bullet>
               <Text style={styles.small}>
                 Banglalink numbers only. Push and email keep working as before.
@@ -299,7 +313,8 @@ const SmsSafetyNetScreen: React.FC = () => {
                     <Text style={styles.cardTitle}>Your SMS plan is on</Text>
                   </View>
                   <Text style={styles.text}>
-                    Number ending {net.number_hint ?? '...'} · {PRICE} from your Banglalink balance.
+                    Number ending {net.number_hint ?? '...'} · {price} from your Banglalink
+                    balance, renewed daily.
                   </Text>
                 </View>
 
@@ -330,8 +345,8 @@ const SmsSafetyNetScreen: React.FC = () => {
                     t={t}
                     styles={styles}
                     shortCode={shortCode}
-                    word={`STOP ${keyword.toLowerCase()}`}
-                    what="Turn your SMS plan off and stop the charge"
+                    word={stopCommand}
+                    what="End the plan and the daily charge. Also ends alerts you get as a contact."
                   />
                 </View>
 
@@ -345,8 +360,8 @@ const SmsSafetyNetScreen: React.FC = () => {
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>Turn on your SMS plan</Text>
                 <Text style={styles.text}>
-                  Costs <Text style={styles.strong}>{PRICE}</Text>, charged to your Banglalink
-                  balance. Cancel any time here or by texting STOP {keyword.toLowerCase()} to {shortCode}.
+                  Costs <Text style={styles.strong}>{price}</Text> from your Banglalink balance,
+                  renewed daily. Cancel any time here or by texting {stopCommand} to {shortCode}.
                 </Text>
                 <TextInput
                   style={styles.input}
@@ -366,7 +381,12 @@ const SmsSafetyNetScreen: React.FC = () => {
                   )}
                 </TouchableOpacity>
                 <Text style={styles.small}>
-                  Entering the code agrees to {PRICE}.
+                  Entering the code agrees to {price}, renewed daily until you stop it.
+                </Text>
+                <Text style={styles.small}>
+                  Does this number already get alerts as someone's contact? Text {stopCommand} to{' '}
+                  {shortCode} from it and wait for the confirmation before you send a code. Turning
+                  it on again may cost another {price}, and those alerts stay off until then.
                 </Text>
               </View>
             )}
@@ -377,7 +397,7 @@ const SmsSafetyNetScreen: React.FC = () => {
                 <Text style={styles.text}>
                   We sent a code by SMS to the number ending{' '}
                   {codeSentTo ?? net.number_hint ?? '...'}. It lasts 5 minutes. Entering it turns
-                  on your SMS plan for {PRICE}.
+                  on your SMS plan for {price}, renewed daily.
                 </Text>
                 <TextInput
                   style={[styles.input, styles.codeInput]}
@@ -427,7 +447,7 @@ const Bullet: React.FC<{ t: Palette; styles: any; children: React.ReactNode }> =
   </View>
 );
 
-/** "1  Contact alerts   [FREE]" -- the heading over each of the two parts. */
+/** "1  Contact alerts   [Contact pays]" -- the heading over each of the two parts. */
 const SectionLabel: React.FC<{
   styles: any;
   number: string;
@@ -541,6 +561,7 @@ const makeStyles = (t: Palette) =>
       paddingTop: space.sm,
       marginTop: space.xs,
     },
+    steps: { gap: space.xs, marginTop: space.xs },
     strongText: { ...type.small, fontFamily: fontFamily.bodySemi, color: t.text },
     cardTitle: { ...type.bodyStrong, color: t.text },
     text: { ...type.small, color: t.text, lineHeight: 20 },

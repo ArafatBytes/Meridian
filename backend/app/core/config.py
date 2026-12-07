@@ -115,14 +115,11 @@ class Settings(BaseSettings):
     APPLINK_BASE_URL: str = "https://api.applink.com.bd"
     APPLINK_SHORT_CODE: str = "21213"
     APPLINK_KEYWORD: str = "meridian"
-    # The second Applink app, MeriAlert (APP_019223): free, for emergency
-    # contacts. Contacts subscribe with "START mguard" and every message *to a
-    # contact* goes out through it, so a contact never pays for someone else's
-    # safety. Empty means off: contacts then join through the main app, as
-    # before. Same short code, same allow-listed server IP.
-    APPLINK_ALERTS_APP_ID: str = ""
-    APPLINK_ALERTS_PASSWORD: str = ""
-    APPLINK_ALERTS_KEYWORD: str = "mguard"
+    # What one day of the SMS plan costs the person subscribing, tax included, in
+    # the words shown to them. Shown before anyone is asked to subscribe, because
+    # Applink's own "reply A" prompt does not state it. Must match the price in
+    # Applink's welcome SMS: update it whenever the console price changes.
+    APPLINK_PRICE: str = "Tk 1.39 a day incl. tax"
     # 30s, not 15: live test 26 Nov, an MT send took longer than 15s to answer
     # but WAS delivered, so a short timeout records delivered SMS as failed.
     APPLINK_TIMEOUT_SECONDS: float = 30.0

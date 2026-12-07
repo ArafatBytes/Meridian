@@ -3,6 +3,7 @@ SOS Emergency endpoints
 """
 import json
 import logging
+from datetime import datetime, timezone
 from sqlalchemy import text
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -133,6 +134,9 @@ async def trigger_sos(
         return {
             "message": result["message"],
             "contacts_notified": result["contacts_notified"],
+            # The station's name, or None when none was emailed. Leaving it out
+            # made the app say "None in range" even when one had been.
+            "police_station": result.get("police_station"),
             "video_attached": result.get("video_attached", False),
             "location": location,
             # Defect 35: the id of the row now written to sos_incidents. None
@@ -174,6 +178,29 @@ _HISTORY: Final = text(
 )
 
 
+def _as_utc(at: datetime) -> datetime:
+    """
+    `sos_incidents.timestamp` has no time zone and holds UTC. Sent without one,
+    the app reads it as local time: 5:09 PM in Dhaka showed as 11:09 AM.
+    """
+    return at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at
+
+
+def _contact_count(blob: dict[str, Any]) -> int:
+    """
+    Contacts emailed, without the police station's inbox.
+
+    Older rows only have the total, so it is capped at how many contacts there
+    were. Subtracting the station would undercount when its inbox is also a
+    contact's, because that address was only emailed once.
+    """
+    if blob.get("contact_count") is not None:
+        return int(blob["contact_count"])
+    total = int(blob.get("recipient_count") or 0)
+    ids = blob.get("contact_ids")
+    return min(total, len(ids)) if isinstance(ids, list) else total
+
+
 def _entry(row: Any) -> SOSHistoryEntry:
     """
     One row to one history entry, tolerating every shape `contacts_notified` has had.
@@ -196,13 +223,13 @@ def _entry(row: Any) -> SOSHistoryEntry:
 
     return SOSHistoryEntry(
         id=str(row.id),
-        timestamp=row.timestamp,
+        timestamp=_as_utc(row.timestamp),
         latitude=float(row.lat),
         longitude=float(row.lon),
         status=row.status or "active",
         voice_activated=bool(row.voice_activated),
         delivered=blob.get("delivered"),
-        recipient_count=int(blob.get("recipient_count") or 0),
+        recipient_count=_contact_count(blob),
         police_station_count=int(blob.get("police_station_count") or 0),
         video_attached=bool(blob.get("video_attached")),
     )

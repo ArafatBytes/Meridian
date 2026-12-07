@@ -179,7 +179,9 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
             <Text style={styles.resultLead}>
               {result.contactsNotified > 0
                 ? 'Your location has gone out to your emergency contacts.'
-                : 'Your location was recorded, but nobody was reachable.'}
+                : result.policeStation
+                  ? 'Your location was emailed to the police station, but not to any of your contacts.'
+                  : 'Your location was recorded, but nobody was reachable.'}
             </Text>
 
             <View style={styles.facts}>
@@ -224,9 +226,9 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
             </View>
 
             {/*
-              Said plainly rather than hidden. Zero contacts means the alert
-              reached nobody, which the person needs to know now — not the
-              next time they need it.
+              Said plainly rather than hidden. Zero contacts means no contact
+              was emailed (only a police station, if one is named above), which
+              the person needs to know now — not the next time they need it.
             */}
             {result.contactsNotified === 0 && (
               <Text style={styles.resultNote}>

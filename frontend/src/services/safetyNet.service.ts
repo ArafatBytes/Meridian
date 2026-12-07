@@ -1,11 +1,15 @@
 /**
  * SMS Safety Net -- Applink (Banglalink) SMS as a no-data backup.
  *
- * Two parts. Contact alerts are free for everyone: an emergency contact on
- * Banglalink texts START mguard and then their join code to 21213, and from then
- * on gets SOS and missed-arrival alerts by SMS, with no app and no data. The
- * traveller's own plan (Tk 1 a day, OTP-verified) makes *their* phone work
- * without data: check-ins by SMS and SOS / SAFE by text.
+ * One paid plan, priced per day, for two roles:
+ *
+ *   - an emergency contact, who then gets SOS and missed-arrival alerts by SMS
+ *     with no app and no data. They join by text: START, A, then their code;
+ *   - the traveller, whose own phone then works without data: check-ins by SMS
+ *     and SOS / SAFE by text. They turn it on in the app, by OTP.
+ *
+ * Each person pays for their own number. One plan covers both roles on it, so
+ * ending it ends both.
  *
  * Everything goes through the backend: Applink only accepts calls from the
  * server's allow-listed IP, and its credentials must never be in the app.
@@ -36,12 +40,8 @@ export interface SafetyNetStatus {
   /** Last three digits of the verified number. */
   number_hint: string | null;
   contacts: ContactSms[];
-  /** Contacts can be invited (either Applink app is set up on the server). */
-  contacts_available?: boolean;
-  /** What contacts text to 21213: "mguard" (free app) or "meridian" (fallback). */
-  contacts_keyword?: string;
-  /** True when contacts join the free MeriAlert app. */
-  contacts_free?: boolean;
+  /** What a day of the plan costs, tax included, e.g. "Tk 1.39 a day incl. tax". */
+  price?: string;
 }
 
 export interface Invite {
@@ -50,6 +50,24 @@ export interface Invite {
   expires_in_days: number;
   /** Ready to put in the phone's share sheet. */
   message: string;
+}
+
+/** Shown if the server doesn't send a price. Keep in step with APPLINK_PRICE. */
+export const DEFAULT_PRICE = 'Tk 1.39 a day incl. tax';
+
+/**
+ * What a contact texts to join, in order. The same steps as the server's invite.
+ *
+ * START and A come first: until someone has subscribed, Applink answers their
+ * texts itself, so their code would never reach us.
+ */
+export function joinSteps(keyword: string, shortCode: string, code?: string | null): string[] {
+  const word = keyword.toLowerCase();
+  return [
+    `Text START ${word} to ${shortCode}`,
+    'Reply A to the SMS they get, within 60 minutes',
+    `Text ${word} join ${code || 'CODE'} to ${shortCode}`,
+  ];
 }
 
 /** `"tel:8801912345678"`-style text the user types, minus anything but digits and +. */

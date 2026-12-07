@@ -8,6 +8,11 @@ lands whole or not at all.
 
 The tables are defined and explained in
 `migrations/versions/20261126120000__sms_safety_net.sql`.
+
+`applink_contact_links.app` is left over from a second Applink app (MeriAlert,
+27-30 Nov 2026), dropped because it could not be free. Addresses are masked per
+app, so a link made through it can't be texted through Meridian. Finding someone
+to text, stopping and resuming are therefore all limited to `app = 'main'`.
 """
 from __future__ import annotations
 
@@ -57,8 +62,6 @@ class Recipient:
     contact_id: str
     user_id: str
     address: str
-    #: The Applink app the contact joined through, and so must be texted through.
-    app: str = "main"
 
 
 # ------------------------------------------------------------- subscribers
@@ -233,6 +236,7 @@ async def create_invite(db: AsyncSession, user_id: str, contact_id: str) -> str:
                        invite_expires_at = excluded.invite_expires_at,
                        invited_at = now(),
                        status = case when applink_contact_links.status = 'active'
+                                      and applink_contact_links.app = 'main'
                                      then 'active' else 'invited' end,
                        updated_at = now()
                 """
@@ -248,32 +252,31 @@ async def create_invite(db: AsyncSession, user_id: str, contact_id: str) -> str:
     raise RuntimeError("could not find a free invite code")
 
 
-async def redeem_invite(db: AsyncSession, code: str, address: str, app: str = "main") -> str | None:
+async def redeem_invite(db: AsyncSession, code: str, address: str) -> str | None:
     """
-    Link the texting phone to the invite, through the app the text came in on.
-    Single use: the code is cleared. Returns the traveller's user id, or None
-    for a wrong or expired code.
+    Link the texting phone to the invite. Single use: the code is cleared.
+    Returns the traveller's user id, or None for a wrong or expired code.
     """
     row = (
         await db.execute(
             text(
                 """
                 update public.applink_contact_links
-                   set address = :addr, app = :app, status = 'active', linked_at = now(),
+                   set address = :addr, app = 'main', status = 'active', linked_at = now(),
                        invite_code = null, invite_expires_at = null, updated_at = now()
                  where invite_code = :code and invite_expires_at > now()
                 returning user_id::text
                 """
             ),
-            {"addr": address, "app": app, "code": code},
+            {"addr": address, "code": code},
         )
     ).one_or_none()
     return row[0] if row else None
 
 
-async def _stored_addresses(db: AsyncSession, address: str, app: str) -> list[str]:
+async def _stored_addresses(db: AsyncSession, address: str) -> list[str]:
     """
-    The link addresses that are this contact, through this app.
+    The link addresses that are this contact.
 
     Exact match, plus the tolerant comparison `set_status_by_address` uses: on
     26 Nov a subscription notice's id did not match the stored one byte for
@@ -285,18 +288,17 @@ async def _stored_addresses(db: AsyncSession, address: str, app: str) -> list[st
         await db.execute(
             text(
                 "select distinct address from public.applink_contact_links "
-                "where app = :app and address is not null"
-            ),
-            {"app": app},
+                "where app = 'main' and address is not null"
+            )
         )
     ).scalars().all()
     wanted = canonical(address)
     return [a for a in stored if a == address or canonical(a) == wanted]
 
 
-async def stop_contact_links(db: AsyncSession, address: str, app: str = "main") -> list[str]:
-    """A contact texted STOP, or left the app. Returns the user ids they stopped following."""
-    addresses = await _stored_addresses(db, address, app)
+async def stop_contact_links(db: AsyncSession, address: str) -> list[str]:
+    """A contact texted STOP, or their plan ended. Returns the user ids they stopped following."""
+    addresses = await _stored_addresses(db, address)
     if not addresses:
         return []
     rows = (
@@ -305,23 +307,23 @@ async def stop_contact_links(db: AsyncSession, address: str, app: str = "main") 
                 """
                 update public.applink_contact_links
                    set status = 'stopped', updated_at = now()
-                 where app = :app and address = any(:addrs) and status = 'active'
+                 where app = 'main' and address = any(:addrs) and status = 'active'
                 returning user_id::text
                 """
             ),
-            {"app": app, "addrs": addresses},
+            {"addrs": addresses},
         )
     ).all()
     return [r[0] for r in rows]
 
 
-async def resume_contact_links(db: AsyncSession, address: str, app: str) -> list[str]:
+async def resume_contact_links(db: AsyncSession, address: str) -> list[str]:
     """
-    A contact who had stopped subscribed again, from the same phone: their
-    earlier links come back on. They asked, by text, so it is their consent;
-    the traveller's app shows them as active again.
+    The plan on this phone is on again, after a STOP or after Banglalink paused
+    it (low balance): its earlier links come back on. Without this, one day of
+    low balance would end a contact's alerts for good.
     """
-    addresses = await _stored_addresses(db, address, app)
+    addresses = await _stored_addresses(db, address)
     if not addresses:
         return []
     rows = (
@@ -330,11 +332,11 @@ async def resume_contact_links(db: AsyncSession, address: str, app: str) -> list
                 """
                 update public.applink_contact_links
                    set status = 'active', updated_at = now()
-                 where app = :app and address = any(:addrs) and status = 'stopped'
+                 where app = 'main' and address = any(:addrs) and status = 'stopped'
                 returning user_id::text
                 """
             ),
-            {"app": app, "addrs": addresses},
+            {"addrs": addresses},
         )
     ).all()
     return [r[0] for r in rows]
@@ -345,11 +347,11 @@ async def recipients(db: AsyncSession, user_id: str) -> list[Recipient]:
         await db.execute(
             text(
                 """
-                select l.contact_id::text, l.user_id::text, l.address, l.app
+                select l.contact_id::text, l.user_id::text, l.address
                   from public.applink_contact_links l
                   join public.emergency_contacts c on c.id = l.contact_id
                  where l.user_id = cast(:uid as uuid)
-                   and l.status = 'active' and l.address is not null
+                   and l.app = 'main' and l.status = 'active' and l.address is not null
                 """
             ),
             {"uid": user_id},
@@ -363,11 +365,11 @@ async def guardian_recipient(db: AsyncSession, journey_id: object) -> Recipient 
         await db.execute(
             text(
                 """
-                select l.contact_id::text, l.user_id::text, l.address, l.app
+                select l.contact_id::text, l.user_id::text, l.address
                   from public.journeys j
                   join public.applink_contact_links l on l.contact_id = j.guardian_contact_id
                  where j.journey_id = :jid
-                   and l.status = 'active' and l.address is not null
+                   and l.app = 'main' and l.status = 'active' and l.address is not null
                 """
             ),
             {"jid": journey_id},
@@ -382,7 +384,9 @@ async def contact_statuses(db: AsyncSession, user_id: str) -> list[dict[str, Any
             text(
                 """
                 select c.id::text as contact_id, c.name,
-                       coalesce(l.status, 'none') as status,
+                       -- Never "on" for someone we have no way to text.
+                       case when l.status = 'active' and l.app <> 'main' then 'stopped'
+                            else coalesce(l.status, 'none') end as status,
                        case when l.invite_expires_at > now() then l.invite_code end as invite_code,
                        l.invite_expires_at, l.linked_at
                   from public.emergency_contacts c
@@ -478,16 +482,15 @@ async def log_sms(
     contact_id: str | None = None,
     sos_incident_id: str | None = None,
     journey_id: object | None = None,
-    app: str = "main",
 ) -> None:
     await db.execute(
         text(
             """
             insert into public.sms_messages
                 (user_id, purpose, address, request_id, status_code,
-                 contact_id, sos_incident_id, journey_id, app)
+                 contact_id, sos_incident_id, journey_id)
             values (cast(:uid as uuid), :purpose, :addr, :rid, :code,
-                    cast(:cid as uuid), cast(:sid as uuid), cast(:jid as uuid), :app)
+                    cast(:cid as uuid), cast(:sid as uuid), cast(:jid as uuid))
             """
         ),
         {
@@ -499,7 +502,6 @@ async def log_sms(
             "cid": contact_id,
             "sid": sos_incident_id,
             "jid": str(journey_id) if journey_id else None,
-            "app": app,
         },
     )
 

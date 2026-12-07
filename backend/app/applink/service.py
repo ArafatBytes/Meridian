@@ -8,11 +8,10 @@ The SMS Safety Net flows.
     inbound        handle_incoming_text               (every text to 21213)
                    handle_delivery_report, handle_subscription_notice
 
-Two Applink apps share the short code (see `client.MAIN` / `client.ALERTS`):
-the traveller's paid plan, and MeriAlert, free, for emergency contacts. A
-message to a contact goes through the app on the contact's link; a message to
-the traveller goes through the main app. `Clients` hands out one client per
-app for the length of a flow.
+One Applink app and one plan (Meridian, APP_019172) for both roles. Whoever pays
+for it can be a traveller, someone's emergency contact, or both on one number.
+When a number's plan ends its contact alerts end too, because Applink only lets
+us text subscribers. `_apply_plan` keeps the two in step.
 
 Two rules hold everywhere:
 
@@ -27,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
@@ -37,15 +37,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applink import commands, messages, numbers, store
 from app.applink.client import (
-    ALERTS,
-    MAIN,
     ApplinkClient,
     ApplinkError,
     SendResult,
-    any_configured,
-    contacts_app,
     is_configured,
-    keyword,
     normalize_status,
 )
 from app.core.config import settings
@@ -71,25 +66,6 @@ class SafetyNetError(Exception):
 
 
 # ------------------------------------------------------------------ sending
-
-
-class Clients:
-    """One `ApplinkClient` per app, opened on first use, all closed together."""
-
-    def __init__(self) -> None:
-        self._open: dict[str, ApplinkClient] = {}
-
-    def __getitem__(self, app: str) -> ApplinkClient:
-        if app not in self._open:
-            self._open[app] = ApplinkClient(app=app)
-        return self._open[app]
-
-    async def __aenter__(self) -> "Clients":
-        return self
-
-    async def __aexit__(self, *_: object) -> None:
-        for client in self._open.values():
-            await client.aclose()
 
 
 async def _send(
@@ -121,7 +97,6 @@ async def _send(
         contact_id=contact_id,
         sos_incident_id=sos_incident_id,
         journey_id=journey_id,
-        app=client.app,
     )
     return result.ok
 
@@ -132,6 +107,31 @@ async def _send(
 def _require_configured() -> None:
     if not is_configured():
         raise SafetyNetError("SMS Safety Net is not available on this server yet.", status=503)
+
+
+async def _sync_links(db: AsyncSession, address: str, status: str) -> int:
+    """
+    Turn this number's contact alerts on or off to match its plan.
+
+    A contact whose plan has ended can't be texted (E1951), so the traveller
+    must not be shown "SMS alerts on" for them. Statuses that mean neither "on"
+    nor "ended" (a charge still pending) change nothing.
+    """
+    if status in store.ACTIVE:
+        return len(await store.resume_contact_links(db, address))
+    if status in ("UNREGISTERED", "TEMPORARY_BLOCKED"):
+        return len(await store.stop_contact_links(db, address))
+    return 0
+
+
+async def _apply_plan(db: AsyncSession, address: str, status: str) -> tuple[str | None, int]:
+    """
+    Record a number's plan status for both of its possible roles. Returns the
+    traveller it belongs to (None if it is only a contact's), and how many
+    contact links changed.
+    """
+    user_id = await store.set_status_by_address(db, address, status)
+    return user_id, await _sync_links(db, address, status)
 
 
 async def _reconcile(db: AsyncSession, sub: store.Subscriber) -> store.Subscriber:
@@ -164,7 +164,7 @@ async def _reconcile(db: AsyncSession, sub: store.Subscriber) -> store.Subscribe
         return sub
     if live != sub.status:
         logger.warning("reconcile: user %s was %s, Applink says %s", sub.user_id, sub.status, live)
-        await store.set_status_by_address(db, sub.subscriber_id, live)
+        await _apply_plan(db, sub.subscriber_id, live)
         await db.commit()
         return await store.get_subscriber(db, sub.user_id) or sub
     return sub
@@ -182,11 +182,7 @@ async def status(db: AsyncSession, user_id: str) -> dict[str, Any]:
         "applink_status": sub.status if sub else None,
         "number_hint": sub.number_hint if sub else None,
         "contacts": await store.contact_statuses(db, user_id),
-        # What contacts text, and whether that costs them anything. MeriAlert is
-        # free; without it, contacts join through the paid main app.
-        "contacts_available": any_configured(),
-        "contacts_keyword": keyword(contacts_app()),
-        "contacts_free": contacts_app() == ALERTS,
+        "price": settings.APPLINK_PRICE,
     }
 
 
@@ -210,15 +206,36 @@ async def request_code(db: AsyncSession, user_id: str, phone: str) -> dict[str, 
         try:
             reference = await client.request_otp(address)
         except ApplinkError as problem:
-            logger.warning("otp request for %s failed: %s", numbers.redact(address), problem.code)
-            raise SafetyNetError(_otp_request_failure(problem.code), status=502) from None
+            logger.warning(
+                "otp request for %s failed: %s (%s)",
+                numbers.redact(address), problem.code, _safe_detail(problem.detail),
+            )
+            raise SafetyNetError(
+                _otp_request_failure(problem.code),
+                status=409 if problem.code == OTP_ALREADY_REGISTERED else 502,
+            ) from None
 
     await store.start_otp(db, user_id, reference=reference, hint=numbers.hint(address))
     await db.commit()
     return {"sent": True, "number_hint": numbers.hint(address), "expires_in_seconds": 300}
 
 
+#: Not in Applink's published list. Live test, 30 Nov: a number that already had
+#: the plan got this from `/otp/request`; the same number got a code on 26 Nov,
+#: when it had no plan. Ideamart documents it as "user already registered".
+#: It says nothing about who owns the number, so it must never link anyone.
+OTP_ALREADY_REGISTERED: Final = "E1351"
+
+
+def _safe_detail(detail: str) -> str:
+    """Applink's `statusDetail` for the log, without addresses or long numbers."""
+    detail = re.sub(r"tel:\S+|\d{5,}", "***", " ".join(detail.split()))
+    return detail[:120] or "no detail"
+
+
 def _otp_request_failure(code: str) -> str:
+    if code == OTP_ALREADY_REGISTERED:
+        return messages.otp_already_registered()
     if code in ("E1317", "E1325", "E1343"):
         return "That number can't receive codes yet. Check it's a Banglalink number."
     if code in ("E1603", "TRANSPORT"):
@@ -258,6 +275,7 @@ async def confirm_code(db: AsyncSession, user_id: str, otp: str) -> dict[str, An
         subscriber_id=numbers.clean(verified.subscriber_id),
         status=verified.subscription_status,
     )
+    await _sync_links(db, numbers.clean(verified.subscriber_id), verified.subscription_status)
     await db.commit()
     return await status(db, user_id)
 
@@ -272,7 +290,7 @@ async def turn_off(db: AsyncSession, user_id: str) -> dict[str, Any]:
             except ApplinkError as problem:
                 logger.warning("unsubscribe failed: %s", problem.code)
                 raise SafetyNetError("Couldn't turn it off right now. Try again.", status=502) from None
-        await store.set_status_by_address(db, sub.subscriber_id, new_status)
+        await _apply_plan(db, sub.subscriber_id, new_status)
         await db.commit()
     return await status(db, user_id)
 
@@ -281,8 +299,6 @@ async def turn_off(db: AsyncSession, user_id: str) -> dict[str, Any]:
 
 
 async def invite_contact(db: AsyncSession, user_id: str, contact_id: str) -> dict[str, Any]:
-    if not any_configured():
-        raise SafetyNetError("SMS alerts are not available on this server yet.", status=503)
     if not await store.owns_contact(db, user_id, contact_id):
         raise SafetyNetError("No such contact.", status=404)
     code = await store.create_invite(db, user_id, contact_id)
@@ -292,8 +308,7 @@ async def invite_contact(db: AsyncSession, user_id: str, contact_id: str) -> dic
         "contact_id": contact_id,
         "code": code,
         "expires_in_days": store.INVITE_LIFETIME.days,
-        "app": contacts_app(),
-        "message": messages.invite(traveller=name, code=code, app=contacts_app()),
+        "message": messages.invite(traveller=name, code=code),
     }
 
 
@@ -302,7 +317,7 @@ async def invite_contact(db: AsyncSession, user_id: str, contact_id: str) -> dic
 
 async def text_contacts_about_sos(
     db: AsyncSession,
-    clients: Clients,
+    client: ApplinkClient,
     *,
     user_id: str,
     incident_id: str | None,
@@ -321,7 +336,7 @@ async def text_contacts_about_sos(
     for r in recipients:
         if await _send(
             db,
-            clients[r.app],
+            client,
             address=r.address,
             body=body,
             purpose="sos",
@@ -345,15 +360,15 @@ def spawn_sos_texts(*, user_id: str, incident_id: str | None, lat: float, lon: f
     successfully, and the SOS endpoint answers 400 when the *email* fails. The
     SMS must go out in exactly that case too.
     """
-    if not any_configured():
+    if not is_configured():
         return
 
     async def run() -> None:
         try:
-            async with AsyncSessionLocal() as db, Clients() as clients:
+            async with AsyncSessionLocal() as db, ApplinkClient() as client:
                 await text_contacts_about_sos(
                     db,
-                    clients,
+                    client,
                     user_id=user_id,
                     incident_id=incident_id,
                     lat=lat,
@@ -369,7 +384,7 @@ def spawn_sos_texts(*, user_id: str, incident_id: str | None, lat: float, lon: f
     task.add_done_callback(_background.discard)
 
 
-async def _sos_by_text(db: AsyncSession, clients: Clients, user_id: str, reply_to: str) -> None:
+async def _sos_by_text(db: AsyncSession, client: ApplinkClient, user_id: str, reply_to: str) -> None:
     from app.services.sos_service import sos_service  # heavy import; only on this path
 
     seen = await store.last_known_position(db, user_id)
@@ -392,11 +407,11 @@ async def _sos_by_text(db: AsyncSession, clients: Clients, user_id: str, reply_t
         thana = result.get("police_station") if result.get("success") else None
 
     texted = await text_contacts_about_sos(
-        db, clients, user_id=user_id, incident_id=incident_id, lat=lat, lon=lon, at=at
+        db, client, user_id=user_id, incident_id=incident_id, lat=lat, lon=lon, at=at
     )
     await _send(
         db,
-        clients[MAIN],
+        client,
         address=reply_to,
         body=messages.sos_receipt(contacts_texted=texted, thana=thana),
         purpose="sos_receipt",
@@ -441,7 +456,7 @@ async def text_check_in(db: AsyncSession, *, journey_id: object, user_id: object
 
 async def text_guardian(db: AsyncSession, *, journey_id: object) -> bool | None:
     """Journey rung three: the guardian, by SMS. None when they haven't opted in."""
-    if not any_configured():
+    if not is_configured():
         return None
     guardian = await store.guardian_recipient(db, journey_id)
     if guardian is None:
@@ -457,7 +472,7 @@ async def text_guardian(db: AsyncSession, *, journey_id: object) -> bool | None:
         lon=row.lon,
         seen_at=row.last_position_at,
     )
-    async with ApplinkClient(app=guardian.app) as client:
+    async with ApplinkClient() as client:
         return await _send(
             db,
             client,
@@ -482,13 +497,13 @@ _OPEN_QUESTION: Final = text(
 )
 
 
-async def _safe_by_text(db: AsyncSession, clients: Clients, user_id: str, reply_to: str) -> None:
+async def _safe_by_text(db: AsyncSession, client: ApplinkClient, user_id: str, reply_to: str) -> None:
     from app.api.v1.endpoints.journeys import _CHECK_IN
     from app.journeys.deadline import ANSWER_EXTENSION, MAX_DEADLINE
 
     open_q = (await db.execute(_OPEN_QUESTION, {"uid": user_id})).one_or_none()
     if open_q is None:
-        await _send(db, clients[MAIN], address=reply_to, body=messages.nothing_to_answer(),
+        await _send(db, client, address=reply_to, body=messages.nothing_to_answer(),
                     purpose="reply", user_id=user_id)
         return
 
@@ -504,7 +519,7 @@ async def _safe_by_text(db: AsyncSession, clients: Clients, user_id: str, reply_
         },
     )
     await _send(
-        db, clients[MAIN], address=reply_to,
+        db, client, address=reply_to,
         body=messages.fit("Meridian: thanks, we've noted you're safe."),
         purpose="reply", user_id=user_id, journey_id=open_q.journey_id,
     )
@@ -513,7 +528,7 @@ async def _safe_by_text(db: AsyncSession, clients: Clients, user_id: str, reply_
         guardian = await store.guardian_recipient(db, open_q.journey_id)
         if guardian:
             await _send(
-                db, clients[guardian.app], address=guardian.address,
+                db, client, address=guardian.address,
                 body=messages.all_clear(traveller=await store.traveller_name(db, user_id)),
                 purpose="all_clear", user_id=user_id,
                 contact_id=guardian.contact_id, journey_id=open_q.journey_id,
@@ -537,159 +552,112 @@ def _joins_locked() -> bool:
     return len(_FAILED_JOINS) >= _FAILED_JOIN_CAP
 
 
-async def handle_incoming_text(body: dict[str, Any], app: str = MAIN) -> None:
+async def handle_incoming_text(body: dict[str, Any]) -> None:
     """One text to 21213. Runs after the callback has already answered S1000."""
     address = numbers.clean(str(body.get("sourceAddress") or ""))
     request_id = str(body.get("requestId") or "")
     if not address:
         return
 
-    async with AsyncSessionLocal() as db, Clients() as clients:
+    async with AsyncSessionLocal() as db, ApplinkClient() as client:
         if request_id and not await store.first_time_seen(db, request_id):
             logger.info("applink mo %s already handled", request_id)
             return
         await db.commit()
 
-        command = commands.parse(str(body.get("message") or ""), keyword(app))
-        logger.info(
-            "applink mo %s (%s) from %s: %s", request_id, app, numbers.redact(address), command.kind
-        )
+        command = commands.parse(str(body.get("message") or ""))
+        sub = await store.subscriber_by_address(db, address)
+        logger.info("applink mo %s from %s: %s", request_id, numbers.redact(address), command.kind)
+
         try:
-            if app == ALERTS:
-                await _contact_text(db, clients[ALERTS], address, command)
+            if command.kind == "sos":
+                if sub:  # linked, subscribed or not: an SOS is never refused over billing
+                    await _sos_by_text(db, client, sub.user_id, address)
+                else:
+                    await _send(db, client, address=address, body=messages.not_linked(),
+                                purpose="reply", user_id=None)
+
+            elif command.kind == "safe":
+                if sub:
+                    await _safe_by_text(db, client, sub.user_id, address)
+                else:
+                    await _send(db, client, address=address, body=messages.not_linked(),
+                                purpose="reply", user_id=None)
+
+            elif command.kind == "join":
+                user_id = None
+                if command.argument and not _joins_locked():
+                    user_id = await store.redeem_invite(db, command.argument, address)
+                if user_id:
+                    await _send(
+                        db, client, address=address,
+                        body=messages.join_confirmed(traveller=await store.traveller_name(db, user_id)),
+                        purpose="join_confirm", user_id=user_id,
+                    )
+                else:
+                    _FAILED_JOINS.append(time.monotonic())
+                    await _send(db, client, address=address, body=messages.join_failed(),
+                                purpose="reply", user_id=None)
+
+            elif command.kind == "stop":
+                await _stop_by_text(db, client, address, sub.user_id if sub else None)
+
+            elif command.kind == "start":
+                # Only a subscriber's text reaches us, so their plan is already
+                # on: bring back any paused contact alerts. Never subscribe from
+                # here. That charges them, and nothing has told them the price.
+                resumed = await store.resume_contact_links(db, address)
+                if resumed:
+                    await _send(
+                        db, client, address=address,
+                        body=messages.join_confirmed(
+                            traveller=await store.traveller_name(db, resumed[0])
+                        ),
+                        purpose="join_confirm", user_id=resumed[0],
+                    )
+                else:
+                    await _send(db, client, address=address, body=messages.how_to_start(),
+                                purpose="reply", user_id=sub.user_id if sub else None)
+
             else:
-                await _traveller_text(db, clients, address, command)
+                await _send(db, client, address=address, body=messages.help_text(),
+                            purpose="reply", user_id=sub.user_id if sub else None)
+
             await db.commit()
         except Exception:  # noqa: BLE001 - logged; the callback already answered
             await db.rollback()
             logger.exception("applink mo %s (%s) failed", request_id, command.kind)
 
 
-async def _join(db: AsyncSession, client: ApplinkClient, address: str, code: str) -> None:
-    """`<keyword> join 482913`, through whichever app it arrived on."""
-    user_id = None
-    if code and not _joins_locked():
-        user_id = await store.redeem_invite(db, code, address, client.app)
-    if user_id:
-        await _send(
-            db, client, address=address,
-            body=messages.join_confirmed(
-                traveller=await store.traveller_name(db, user_id), app=client.app
-            ),
-            purpose="join_confirm", user_id=user_id,
-        )
-    else:
-        _FAILED_JOINS.append(time.monotonic())
-        await _send(db, client, address=address, body=messages.join_failed(),
-                    purpose="reply", user_id=None)
-
-
-async def _contact_text(
-    db: AsyncSession, client: ApplinkClient, address: str, command: commands.Command
+async def _stop_by_text(
+    db: AsyncSession, client: ApplinkClient, address: str, user_id: str | None
 ) -> None:
     """
-    A text to MeriAlert. Its senders are emergency contacts: they join, stop or
-    ask for help. They can't raise an SOS or answer a check-in -- those are the
-    traveller's, on the main app -- so anything else gets the contact help.
-    """
-    if command.kind == "join":
-        await _join(db, client, address, command.argument)
+    `meridian stop`, our own spelling. Applink handles `STOP meridian` itself.
 
-    elif command.kind == "stop":
-        stopped_for = await store.stop_contact_links(db, address, ALERTS)
+    Always cancels the plan, whoever texted. Someone who is only a contact has no
+    subscriber row but still pays, so ending just their alerts would leave them
+    paying for nothing.
+    """
+    stopped_for = await store.stop_contact_links(db, address)
+    if stopped_for:
+        # Before unsubscribing: once the plan has ended we may not text them.
         names = [await store.traveller_name(db, uid) for uid in stopped_for]
-        # Reply before unsubscribing: once they have left, we may not text them.
-        await _send(
-            db, client, address=address,
-            body=messages.contact_stopped(travellers=names) if names
-            else messages.fit("Meridian Alerts: you will no longer get alerts."),
-            purpose="reply", user_id=stopped_for[0] if stopped_for else None,
-        )
-        try:
-            await client.set_subscription(address, subscribe=False)
-        except ApplinkError as problem:
-            # They stay subscribed (free) but linked to nobody, so nothing is sent.
-            logger.warning("alerts stop: unsubscribe failed %s", problem.code)
-
-    elif command.kind == "start":
-        # Already subscribed, or the text would not have reached us.
-        resumed = await store.resume_contact_links(db, address, ALERTS)
-        if resumed:
-            await _send(
-                db, client, address=address,
-                body=messages.join_confirmed(
-                    traveller=await store.traveller_name(db, resumed[0]), app=ALERTS
-                ),
-                purpose="join_confirm", user_id=resumed[0],
-            )
-        else:
-            await _send(db, client, address=address, body=messages.contact_help(),
-                        purpose="reply", user_id=None)
-
-    else:
-        await _send(db, client, address=address, body=messages.contact_help(),
-                    purpose="reply", user_id=None)
-
-
-async def _traveller_text(
-    db: AsyncSession, clients: Clients, address: str, command: commands.Command
-) -> None:
-    """A text to the main app: the traveller's commands, plus contacts who joined here before MeriAlert."""
-    client = clients[MAIN]
-    sub = await store.subscriber_by_address(db, address)
-
-    if command.kind == "sos":
-        if sub:  # linked, subscribed or not: an SOS is never refused over billing
-            await _sos_by_text(db, clients, sub.user_id, address)
-        else:
-            await _send(db, client, address=address, body=messages.not_linked(),
-                        purpose="reply", user_id=None)
-
-    elif command.kind == "safe":
-        if sub:
-            await _safe_by_text(db, clients, sub.user_id, address)
-        else:
-            await _send(db, client, address=address, body=messages.not_linked(),
-                        purpose="reply", user_id=None)
-
-    elif command.kind == "join":
-        await _join(db, client, address, command.argument)
-
-    elif command.kind == "stop":
-        stopped_for = await store.stop_contact_links(db, address, MAIN)
-        if stopped_for:
-            names = [await store.traveller_name(db, uid) for uid in stopped_for]
-            await _send(db, client, address=address,
-                        body=messages.contact_stopped(travellers=names),
-                        purpose="reply", user_id=stopped_for[0])
-        if sub and sub.active:
-            # Applink sends the un-subscription message itself.
-            try:
-                new_status = await client.set_subscription(address, subscribe=False)
-                await store.set_status_by_address(db, address, new_status)
-            except ApplinkError as problem:
-                logger.warning("sms stop: unsubscribe failed %s", problem.code)
-
-    elif command.kind == "start":
-        if sub and not sub.active:
-            # They asked, by text, from the linked SIM: that is consent.
-            # Applink sends the welcome message itself.
-            try:
-                new_status = await client.set_subscription(address, subscribe=True)
-                await store.set_status_by_address(db, address, new_status)
-            except ApplinkError as problem:
-                logger.warning("sms start: subscribe failed %s", problem.code)
-        elif not sub:
-            await _send(db, client, address=address, body=messages.not_linked(),
-                        purpose="reply", user_id=None)
-
-    else:
-        await _send(db, client, address=address, body=messages.help_text(),
-                    purpose="reply", user_id=sub.user_id if sub else None)
+        await _send(db, client, address=address,
+                    body=messages.contact_stopped(travellers=names),
+                    purpose="reply", user_id=stopped_for[0])
+    try:
+        # Applink sends the un-subscription message itself.
+        new_status = await client.set_subscription(address, subscribe=False)
+    except ApplinkError as problem:
+        logger.warning("sms stop: unsubscribe failed %s", problem.code)
+        await _send(db, client, address=address, body=messages.stop_failed(),
+                    purpose="reply", user_id=user_id)
+        return
+    await _apply_plan(db, address, new_status)
 
 
 async def handle_delivery_report(body: dict[str, Any]) -> None:
-    """Either app's report: request ids are Applink's own, unique across apps."""
     request_id = str(body.get("requestId") or "")
     delivery = str(body.get("deliveryStatus") or "").upper()
     if not request_id or not delivery:
@@ -701,46 +669,30 @@ async def handle_delivery_report(body: dict[str, Any]) -> None:
         logger.info("delivery report for unknown request %s", request_id)
 
 
-async def handle_subscription_notice(body: dict[str, Any], app: str = MAIN) -> None:
+async def handle_subscription_notice(body: dict[str, Any]) -> None:
+    """
+    A number's plan started, ended or was paused. Applink handles
+    `START meridian` and `STOP meridian` itself, so this is all we hear of them.
+
+    A contact's first START matches nothing, because we don't know who they are
+    until they text their join code. It is only logged.
+    """
     address = numbers.clean(str(body.get("subscriberId") or ""))
     new_status = normalize_status(body.get("status"), default="")
     if not address or not new_status:
         return
-    if app == ALERTS:
-        await _contact_subscription(address, new_status)
-        return
     async with AsyncSessionLocal() as db:
-        user_id = await store.set_status_by_address(db, address, new_status)
+        user_id, links = await _apply_plan(db, address, new_status)
         await db.commit()
-    if user_id:
-        logger.info("subscription notice %s for %s (known)", new_status, numbers.redact(address))
+    if user_id or links:
+        logger.info(
+            "subscription notice %s for %s: traveller %s, %d contact link(s) changed",
+            new_status, numbers.redact(address), "known" if user_id else "none", links,
+        )
     else:
-        # Logged with the id's *shape*, never the id: this is how the 26 Nov
-        # mismatch is diagnosed. `status()` reconciles with Applink regardless.
+        # Logged with the id's *shape*, never the id, to diagnose a mismatch like
+        # the one on 26 Nov. Expected for a contact's first START.
         logger.warning(
-            "subscription notice %s matched no subscriber; id %s",
+            "subscription notice %s matched no traveller or contact link; id %s",
             new_status, numbers.shape(address),
         )
-
-
-async def _contact_subscription(address: str, new_status: str) -> None:
-    """
-    A contact joined or left MeriAlert (`START mguard` / `STOP mguard`, both
-    handled by Applink itself; this notice is all we hear of them).
-
-    Leaving stops every link they have through MeriAlert. Coming back turns
-    their stopped links on again. A first-time START matches no link -- we don't
-    know who they are until they text their join code -- and is only logged.
-    """
-    async with AsyncSessionLocal() as db:
-        if new_status in store.ACTIVE:
-            changed = await store.resume_contact_links(db, address, ALERTS)
-        elif new_status in ("UNREGISTERED", "TEMPORARY_BLOCKED"):
-            changed = await store.stop_contact_links(db, address, ALERTS)
-        else:
-            changed = []
-        await db.commit()
-    logger.info(
-        "alerts subscription %s for %s: %d link(s) changed",
-        new_status, numbers.redact(address), len(changed),
-    )

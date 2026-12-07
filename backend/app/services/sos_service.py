@@ -225,6 +225,9 @@ class SOSService:
             
             # Extract email addresses from contacts
             recipient_emails = [c.email for c in contacts if c.email]
+            # Counted before the station is added: its inbox is not a contact.
+            # Distinct, because each address gets one email.
+            contact_count = len(set(recipient_emails))
             
             # 2. Route to the thana whose jurisdiction this location falls in.
             #
@@ -283,6 +286,7 @@ class SOSService:
                 location=location,
                 contact_ids=[str(c.id) for c in contacts],
                 recipient_count=len(recipient_emails),
+                contact_count=contact_count,
                 police_station_count=len(police_emails),
                 delivered=success,
                 video_attached=video_path is not None,
@@ -305,7 +309,7 @@ class SOSService:
             return {
                 "success": success,
                 "message": "SOS alert sent successfully" if success else "Failed to send SOS alert",
-                "contacts_notified": len(recipient_emails) if success else 0,
+                "contacts_notified": contact_count if success else 0,
                 "video_attached": video_path is not None,
                 "police_stations_found": len(police_emails),
                 # The thana's name, so the app can say *which* station was told
@@ -331,6 +335,7 @@ class SOSService:
         location: dict,
         contact_ids: list[str],
         recipient_count: int,
+        contact_count: int,
         police_station_count: int,
         delivered: bool,
         video_attached: bool,
@@ -354,8 +359,12 @@ class SOSService:
 
         A JSON object, not a list of email addresses:
 
-            {"contact_ids": [...], "recipient_count": 2,
+            {"contact_ids": [...], "recipient_count": 2, "contact_count": 2,
              "police_station_count": 0, "delivered": true, "video_attached": false}
+
+        `recipient_count` is every address emailed, including the station's.
+        `contact_count` is the contacts alone, which is what the screens show.
+        Rows written before 30 Nov 2026 have no `contact_count`.
 
         Contact **ids**, deliberately. The addresses already live in
         `emergency_contacts`; copying them here would duplicate personal data into
@@ -378,6 +387,7 @@ class SOSService:
                     {
                         "contact_ids": contact_ids,
                         "recipient_count": recipient_count,
+                        "contact_count": contact_count,
                         "police_station_count": police_station_count,
                         "delivered": delivered,
                         "video_attached": video_attached,
