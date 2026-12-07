@@ -2482,7 +2482,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
               over a map full of place names is unreadable at 62%. */}
           {suggestions.length > 0 && (
             <Glass
-              style={styles.suggestionsContainer}
+              style={[styles.suggestionsContainer, wide && { maxHeight: 420 }]}
               padding={0}
               radius={radius.md}
               blur={false}
@@ -2493,11 +2493,17 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                 {suggestions.map((item, index) => (
                   <TouchableOpacity
                     key={index}
-                    style={styles.suggestionItem}
+                    style={[styles.suggestionItem, wide && { padding: space.md }]}
                     onPress={() => handleSuggestionSelect(item)}
+                    accessibilityRole="button"
                   >
                     <Ionicons name="location-outline" size={20} color={t.textSoft} />
-                    <Text style={styles.suggestionText}>{item.display_name}</Text>
+                    <Text
+                      style={[styles.suggestionText, wide && { ...type.small, marginLeft: space.md }]}
+                      numberOfLines={wide ? 2 : undefined}
+                    >
+                      {item.display_name}
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -2799,12 +2805,15 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
           onLayout={event => setAsOfHeight(event.nativeEvent.layout.height)}
         >
           <Text style={styles.asOfLabel}>{asOfSummary(asOfOffsetHours, riskFlags, Date.now())}</Text>
-          <View style={styles.asOfButtons}>
+          <View style={[styles.asOfButtons, isWeb && { flexWrap: 'wrap' }]}>
             {AS_OF_PRESETS.map(({ hours, label }) => (
               <TouchableOpacity
                 key={hours}
+                // The web panel is narrow and RN-web ignores adjustsFontSizeToFit,
+                // so "Tomorrow" was cut to "Tomor...". Size to content and wrap.
                 style={[
                   styles.asOfButton,
+                  isWeb && { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', paddingHorizontal: space.sm },
                   asOfOffsetHours === hours && styles.asOfButtonActive,
                 ]}
                 onPress={() => setAsOfOffset(hours)}
@@ -2880,7 +2889,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   {crimeCategoryLabel(selectedNewsCrime.category)}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setSelectedNewsCrime(null)}>
+              <TouchableOpacity onPress={() => setSelectedNewsCrime(null)} accessibilityRole="button" accessibilityLabel="Close">
                 <Ionicons name="close" size={28} color={t.text} />
               </TouchableOpacity>
             </View>
@@ -2942,7 +2951,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                       {crimeCategoryLabel(selectedCrime.category)}
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={closeModal}>
+                  <TouchableOpacity onPress={closeModal} accessibilityRole="button" accessibilityLabel="Close">
                     <Ionicons name="close" size={28} color={t.text} />
                   </TouchableOpacity>
                 </View>

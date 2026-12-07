@@ -244,7 +244,8 @@ const HomeScreen: React.FC = () => {
                   {firstName}
                 </Text>
               </View>
-              <ThemeToggle />
+              {/* The sidebar carries its own toggle once it is on screen. */}
+              {null}
             </View>
 
             <View style={[styles.webColumns, { marginTop: space.xl, gap }]}>

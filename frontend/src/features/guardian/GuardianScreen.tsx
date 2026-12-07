@@ -704,7 +704,7 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <Aurora intensity="ambient" style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back">
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Guardian</Text>
@@ -839,6 +839,8 @@ const Stepper: React.FC<{
           style={styles.stepperButton}
           onPress={() => onChange(Math.max(min, Number((value - step).toFixed(1))))}
           disabled={value <= min}
+          accessibilityRole="button"
+          accessibilityLabel="Decrease"
         >
           <Ionicons name="remove" size={18} color={t.brand} />
         </TouchableOpacity>
@@ -850,6 +852,8 @@ const Stepper: React.FC<{
           style={styles.stepperButton}
           onPress={() => onChange(Math.min(max, Number((value + step).toFixed(1))))}
           disabled={value >= max}
+          accessibilityRole="button"
+          accessibilityLabel="Increase"
         >
           <Ionicons name="add" size={18} color={t.brand} />
         </TouchableOpacity>

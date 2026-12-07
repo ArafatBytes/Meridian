@@ -30,9 +30,6 @@
  */
 
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
-
-import { ALERT_CHANNELS } from '../alerts/channels';
 import type { ZoneMeta } from './zones';
 
 /**
@@ -117,6 +114,10 @@ export async function presentZoneAlert(meta: ZoneMeta): Promise<void> {
     }
     return;
   }
+  // Loaded here, not at the top: expo-notifications logs a push-token warning
+  // the moment it is imported in a browser, and the web branch above never needs it.
+  const Notifications: typeof import('expo-notifications') = require('expo-notifications');
+  const { ALERT_CHANNELS }: typeof import('../alerts/channels') = require('../alerts/channels');
   await Notifications.scheduleNotificationAsync({
     content: {
       title,

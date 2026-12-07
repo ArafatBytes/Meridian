@@ -124,7 +124,8 @@ const JourneyScreen: React.FC = () => {
         <ScrollView
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xl }]}
         >
-          <ContentWidth max="form">
+          {/* The gap lives here: the wrapper sits between the scroll content and the cards. */}
+          <ContentWidth max="form" style={{ gap: space.lg }}>
           {(() => {
             const status = journeyStatus(open);
             const waiting = isAwaitingAnswer(open);

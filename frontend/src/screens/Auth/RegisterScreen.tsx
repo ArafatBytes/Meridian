@@ -22,7 +22,7 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { Text, StyleSheet, Pressable } from 'react-native';
+import { Text, StyleSheet, Pressable, type TextInput } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -59,6 +59,11 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showLoading, setShowLoading] = useState(false);
   const isLoadingRef = useRef(false);
+  // Enter moves to the next field on web.
+  const emailRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
 
   const { registerWithoutAuth, setAuthenticated, error } = useAuthStore();
 
@@ -169,10 +174,11 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         onChangeText={text => updateField('fullName', text)}
         error={errors.fullName}
         autoCapitalize="words"
-        {...webInput({ autoComplete: "name", textContentType: "name", returnKeyType: "next", blurOnSubmit: false } as const)}
+        {...webInput({ autoComplete: "name", textContentType: "name", returnKeyType: "next", onSubmitEditing: () => emailRef.current?.focus(), blurOnSubmit: false } as const)}
       />
 
       <Field
+        ref={emailRef}
         label="Email"
         placeholder="you@example.com"
         value={formData.email}
@@ -181,10 +187,11 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
-        {...webInput({ autoComplete: "email", textContentType: "username", returnKeyType: "next", blurOnSubmit: false } as const)}
+        {...webInput({ autoComplete: "email", textContentType: "username", returnKeyType: "next", onSubmitEditing: () => phoneRef.current?.focus(), blurOnSubmit: false } as const)}
       />
 
       <Field
+        ref={phoneRef}
         // The format is stated up front rather than enforced silently.
         label="Phone number"
         placeholder="01XXXXXXXXX"
@@ -192,11 +199,12 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         onChangeText={text => updateField('phone', text)}
         error={errors.phone}
         keyboardType="phone-pad"
-        {...webInput({ autoComplete: "tel", textContentType: "telephoneNumber", returnKeyType: "next", blurOnSubmit: false } as const)}
+        {...webInput({ autoComplete: "tel", textContentType: "telephoneNumber", returnKeyType: "next", onSubmitEditing: () => passwordRef.current?.focus(), blurOnSubmit: false } as const)}
         maxLength={11}
       />
 
       <Field
+        ref={passwordRef}
         label="Password"
         placeholder="At least 8 characters"
         value={formData.password}
@@ -204,10 +212,11 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         error={errors.password}
         secure
         autoCapitalize="none"
-        {...webInput({ autoComplete: "new-password", textContentType: "newPassword", returnKeyType: "next", blurOnSubmit: false } as const)}
+        {...webInput({ autoComplete: "new-password", textContentType: "newPassword", returnKeyType: "next", onSubmitEditing: () => confirmRef.current?.focus(), blurOnSubmit: false } as const)}
       />
 
       <Field
+        ref={confirmRef}
         label="Confirm password"
         placeholder="Type it again"
         value={formData.confirmPassword}

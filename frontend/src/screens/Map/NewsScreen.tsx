@@ -287,7 +287,7 @@ const NewsScreen: React.FC = () => {
       <Aurora intensity="ambient" />
       <ContentWidth max="wide" style={wide ? styles.wideShell : undefined}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>What we read</Text>

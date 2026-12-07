@@ -23,8 +23,13 @@ import { useSosController } from '../features/guardian/GuardianProvider';
 const Grad = LinearGradient as any;
 
 // Sets a native tooltip on web; icon-only items need one.
-const withTitle = (title: string) => (el: any) => {
-  if (el && typeof el.setAttribute === 'function') el.setAttribute('title', title);
+const withTitle = (title: string, tabIndex?: number, showTitle = true) => (el: any) => {
+  if (!el || typeof el.setAttribute !== 'function') return;
+  if (showTitle) el.setAttribute('title', title);
+  // The sidebar comes after the screen in the DOM, so Tab would reach it last.
+  // Positive indexes put it first, where it sits on screen. react-native-web
+  // does not pass `tabIndex` through, hence the attribute.
+  if (tabIndex !== undefined) el.setAttribute('tabindex', String(tabIndex));
 };
 
 export const Sidebar: React.FC<BottomTabBarProps> = ({ state, descriptors, navigation }) => {
@@ -72,7 +77,7 @@ export const Sidebar: React.FC<BottomTabBarProps> = ({ state, descriptors, navig
           return (
             <Pressable
               key={route.key}
-              ref={desktop ? undefined : (withTitle(label) as any)}
+              ref={withTitle(label, index + 1, !desktop) as any}
               accessibilityRole="link"
               accessibilityLabel={label}
               accessibilityState={{ selected: focused }}
@@ -121,7 +126,7 @@ export const Sidebar: React.FC<BottomTabBarProps> = ({ state, descriptors, navig
       <View style={styles.spacer} />
 
       <Pressable
-        ref={desktop ? undefined : (withTitle('Send an SOS') as any)}
+        ref={withTitle('Send an SOS', state.routes.length + 1, !desktop) as any}
         accessibilityRole="button"
         accessibilityLabel="Send an SOS"
         onPress={() => sos.start('button')}

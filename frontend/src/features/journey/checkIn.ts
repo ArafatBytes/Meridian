@@ -34,7 +34,6 @@
  * same endpoint, and it is the fallback the walkthrough checks.
  */
 
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 /** Must equal `CHECK_IN_ACTION_CATEGORY` in `backend/app/journeys/checkin.py`. */
@@ -74,6 +73,7 @@ export async function registerCheckInCategory(): Promise<void> {
   // web the check-in is answered inside the app, on the journey card.
   if (Platform.OS === 'web') return;
   try {
+    const Notifications: typeof import('expo-notifications') = require('expo-notifications');
     await Notifications.setNotificationCategoryAsync(CHECK_IN_ACTION_CATEGORY, [
       {
         identifier: CHECK_IN_ACTION_OK,
@@ -113,6 +113,8 @@ export function isCheckInAnswer(response: {
   type?: string;
 }): boolean {
   if (response.type !== CHECK_IN_TYPE) return false;
+  // Lazy: importing expo-notifications at module level warns on web.
+  const Notifications: typeof import('expo-notifications') = require('expo-notifications');
   return (
     response.actionIdentifier === CHECK_IN_ACTION_OK ||
     response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER ||

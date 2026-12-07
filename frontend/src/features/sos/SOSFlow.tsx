@@ -21,6 +21,7 @@ import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { Sheet } from '../../components/motion';
+import { isWeb } from '../../platform';
 import Dialog from '../../components/Dialog';
 import { TAB_BAR_HEIGHT } from '../../navigation/metrics';
 import { SOSCameraModal } from '../../components/SOSCameraModal';
@@ -118,8 +119,8 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
 
         <Text style={styles.subtitle}>
           {sos.stage === 'sending'
-            ? 'Evidence uploaded. Sending the alert — do not close the app.'
-            : 'Please do not close the app'}
+            ? `Evidence uploaded. Sending the alert — do not close the ${isWeb ? 'tab' : 'app'}.`
+            : `Please do not close the ${isWeb ? 'tab' : 'app'}`}
         </Text>
 
         <TouchableOpacity
