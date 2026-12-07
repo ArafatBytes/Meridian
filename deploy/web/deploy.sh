@@ -20,11 +20,15 @@ OUT="$ROOT/frontend/dist-web"
 echo "Building $RELEASE"
 rm -rf "$OUT"
 ( cd "$ROOT/frontend" && EXPO_PUBLIC_API_BASE_URL="${EXPO_PUBLIC_API_BASE_URL:-https://meridian-backend.duckdns.org/api/v1}" \
-    npx expo export -p web --output-dir dist-web )
+    npx expo export -p web --clear --output-dir dist-web )
 
 ( cd "$ROOT/frontend" && node scripts/web/postexport.mjs dist-web )   # .br/.gz copies for Caddy
 
 test -f "$OUT/index.html" || { echo "build produced no index.html" >&2; exit 1; }
+# A local preview build points the API at localhost; never ship one.
+if grep -qE "(localhost|127\.0\.0\.1)(:[0-9]+)?/api" "$OUT"/_expo/static/js/web/*.js; then
+  echo "build points the API at a local address; refusing to deploy" >&2; exit 1
+fi
 
 echo "Uploading to $HOST:/opt/meridian/web/releases/$RELEASE"
 ssh -i "$SSH_KEY" "$HOST" "mkdir -p /opt/meridian/web/releases/$RELEASE"
