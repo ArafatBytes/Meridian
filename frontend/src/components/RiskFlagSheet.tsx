@@ -47,6 +47,8 @@ import { outletName } from '../features/risk/news';
  */
 
 export interface RiskFlagSheetProps {
+  /** Web side panel: render as a card in the panel instead of a bottom sheet. */
+  inline?: boolean;
   flag: RiskFlag | null;
   /** The instant the surface was evaluated at, so the sheet can say "as of". */
   asOf: string | null;
@@ -166,7 +168,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) => {
+const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose, inline }) => {
   const { t } = useTheme();
   const styles = useStyles(makeStyles);
   if (!flag) return null;
@@ -182,11 +184,8 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
 
   const isScheduled = isScheduledFlag(flag);
 
-  return (
-    // `dismissable`: this is a detail view the user opened by tapping a pin, so
-    // a tap outside is the expected way back. Nothing is lost by closing it.
-    <Sheet visible variant="bottom" onClose={onClose} dismissable padding={0}>
-      <View style={styles.sheet}>
+  const body = (
+    <>
           {/* The one string the server produced through framing.py. */}
           <View style={styles.header}>
             <View style={[styles.severityDot, { backgroundColor: band.color }]} />
@@ -365,7 +364,22 @@ const RiskFlagSheet: React.FC<RiskFlagSheetProps> = ({ flag, asOf, onClose }) =>
               the people in it — only about getting through it.
             </Text>
           </ScrollView>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <View style={styles.inlineCard}>
+        <View style={styles.sheet}>{body}</View>
       </View>
+    );
+  }
+
+  return (
+    // `dismissable`: this is a detail view the user opened by tapping a pin, so
+    // a tap outside is the expected way back. Nothing is lost by closing it.
+    <Sheet visible variant="bottom" onClose={onClose} dismissable padding={0}>
+      <View style={styles.sheet}>{body}</View>
     </Sheet>
   );
 };
@@ -375,6 +389,14 @@ StyleSheet.create({
     // The scrim, the radius, the edge and the shadow now come from `Sheet`.
     // What is left here is the inset, which `Sheet` cannot own: the ScrollView
     // has to reach the pane's edges or its scrollbar sits inside the padding.
+    inlineCard: {
+      alignSelf: 'stretch',
+      backgroundColor: t.surface,
+      borderRadius: radius.card,
+      borderWidth: 1,
+      borderColor: t.line,
+      overflow: 'hidden',
+    },
     sheet: {
       paddingTop: space.md,
       paddingHorizontal: space.lg,

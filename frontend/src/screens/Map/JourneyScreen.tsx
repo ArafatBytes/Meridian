@@ -44,6 +44,8 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '../../components/motion';
+import { AndroidOnlyNote } from '../../components/web/AndroidOnlyNote';
+import { ContentWidth } from '../../platform';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
@@ -90,13 +92,18 @@ const JourneyScreen: React.FC = () => {
           translucent over -- see theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
 
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+      <ContentWidth max="form" style={styles.header}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>This journey</Text>
         <View style={{ width: 24 }} />
-      </View>
+      </ContentWidth>
 
       {journey.loading && (
         <View style={styles.centre}>
@@ -117,6 +124,7 @@ const JourneyScreen: React.FC = () => {
         <ScrollView
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xl }]}
         >
+          <ContentWidth max="form">
           {(() => {
             const status = journeyStatus(open);
             const waiting = isAwaitingAnswer(open);
@@ -186,9 +194,14 @@ const JourneyScreen: React.FC = () => {
                   Meridian only emails the people you chose. It does not call the
                   police.
                 </Text>
+                <AndroidOnlyNote
+                  feature="Tracking this journey with the app closed"
+                  detail="On the web, keep the tab open to follow your route. Check-in emails and SMS are sent from the server either way."
+                />
               </>
             );
           })()}
+          </ContentWidth>
         </ScrollView>
       )}
     </View>

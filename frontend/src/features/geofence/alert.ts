@@ -109,6 +109,14 @@ export function composeZoneAlert(meta: ZoneMeta): ZoneAlertText {
  */
 export async function presentZoneAlert(meta: ZoneMeta): Promise<void> {
   const { title, body } = composeZoneAlert(meta);
+  if (Platform.OS === 'web') {
+    // No scheduled notifications in a browser: a page notification while the
+    // tab is open, if the user allowed them. The alert log records it either way.
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification(title, { body, tag: `zone-${meta.flagId}` });
+    }
+    return;
+  }
   await Notifications.scheduleNotificationAsync({
     content: {
       title,

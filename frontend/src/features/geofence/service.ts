@@ -19,7 +19,9 @@
  * one case the feature is not for.
  */
 
+import { Platform } from 'react-native';
 import * as Location from 'expo-location';
+import { isWebZoneWatching, startWebZoneWatch, stopWebZoneWatch } from './webWatch';
 
 import { riskService } from '../../services/risk.service';
 import { ZONE_REALERT_AFTER_MS, composeZoneAlert, presentZoneAlert } from './alert';
@@ -66,6 +68,7 @@ const ZONE_FETCH_SPAN_DEGREES = 0.35;
  * rather than crashing or claiming to be active.
  */
 async function isMonitoring(): Promise<boolean> {
+  if (Platform.OS === 'web') return isWebZoneWatching();
   try {
     return await Location.hasStartedGeofencingAsync(GEOFENCE_TASK);
   } catch {
@@ -75,6 +78,10 @@ async function isMonitoring(): Promise<boolean> {
 
 /** Stop monitoring, if we are allowed to ask and anything is running. Never throws. */
 async function stopMonitoring(): Promise<void> {
+  if (Platform.OS === 'web') {
+    stopWebZoneWatch();
+    return;
+  }
   try {
     if (await Location.hasStartedGeofencingAsync(GEOFENCE_TASK)) {
       await Location.stopGeofencingAsync(GEOFENCE_TASK);
@@ -113,6 +120,26 @@ const PROBLEMS: Record<Exclude<PermissionStep, 'granted'>, string> = {
  * has a different remedy and only one of them is a dialog.
  */
 export async function requestZonePermissions(): Promise<ZonePermissionResult> {
+  if (Platform.OS === 'web') {
+    // A tab has no "all the time" permission: location while the page is open,
+    // plus the browser's notification permission when it is offered.
+    const foreground = await Location.requestForegroundPermissionsAsync();
+    if (!foreground.granted) {
+      return {
+        step: 'no-foreground',
+        problem: PROBLEMS['no-foreground'],
+        needsSettings: !foreground.canAskAgain,
+      };
+    }
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+    } catch {
+      // Safari and some embedded browsers refuse; alerts still reach the log.
+    }
+    return { step: 'granted', problem: null, needsSettings: false };
+  }
   const enabled = await Location.hasServicesEnabledAsync();
   if (!enabled) {
     return { step: 'no-services', problem: PROBLEMS['no-services'], needsSettings: true };
@@ -209,7 +236,8 @@ export async function refreshZones(from?: {
     // some Android versions treat as an error.
     await stopMonitoring();
   } else {
-    await Location.startGeofencingAsync(GEOFENCE_TASK, selection.regions);
+    if (Platform.OS === 'web') startWebZoneWatch(selection);
+    else await Location.startGeofencingAsync(GEOFENCE_TASK, selection.regions);
   }
 
   await setZoneWatchEnabled(true);
@@ -257,7 +285,9 @@ export async function zoneWatchStatus(): Promise<ZoneWatchStatus> {
   let permission: PermissionStep = 'no-foreground';
   try {
     const foreground = await Location.getForegroundPermissionsAsync();
-    const background = await Location.getBackgroundPermissionsAsync();
+    // The web has no background permission to ask for.
+    const background =
+      Platform.OS === 'web' ? foreground : await Location.getBackgroundPermissionsAsync();
     permission = !foreground.granted
       ? 'no-foreground'
       : !background.granted

@@ -1,9 +1,49 @@
+import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { LocationData, Coordinates } from '../types';
 import {
   LOCATION_UPDATE_INTERVAL,
   LOCATION_DISTANCE_FILTER,
 } from '../constants';
+
+/**
+ * `Location.watchPositionAsync`, except that on the web it talks to the
+ * browser's geolocation directly.
+ *
+ * Why: expo-location's web build registers the callback under its own id but
+ * emits fixes under the id the browser returned from `watchPosition`. The two
+ * only match by luck, so on the web a watch usually never delivers a fix. Fixes
+ * only arrive while the tab is open, which is all the web can do anyway.
+ */
+export async function watchFixes(
+  options: Location.LocationOptions,
+  callback: Location.LocationCallback,
+  onError?: (message: string) => void,
+): Promise<Location.LocationSubscription> {
+  if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Location.watchPositionAsync(options, callback, onError);
+  }
+  const id = navigator.geolocation.watchPosition(
+    position => {
+      const c = position.coords;
+      callback({
+        coords: {
+          latitude: c.latitude,
+          longitude: c.longitude,
+          altitude: c.altitude,
+          accuracy: c.accuracy,
+          altitudeAccuracy: c.altitudeAccuracy,
+          heading: c.heading,
+          speed: c.speed,
+        },
+        timestamp: position.timestamp,
+      });
+    },
+    error => onError?.(error.message),
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 },
+  );
+  return { remove: () => navigator.geolocation.clearWatch(id) };
+}
 
 class LocationService {
   private watchSubscription: Location.LocationSubscription | null = null;
@@ -82,7 +122,7 @@ class LocationService {
     onError?: (error: Error) => void,
   ): Promise<void> {
     try {
-      this.watchSubscription = await Location.watchPositionAsync(
+      this.watchSubscription = await watchFixes(
         {
           accuracy: Location.Accuracy.High,
           timeInterval: LOCATION_UPDATE_INTERVAL,

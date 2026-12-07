@@ -54,7 +54,9 @@ describe('the location subscription', () => {
     // leaves the subscription holding a handler closed over the OLD path, and
     // since recalculation also resets progress, every later fix is located on a
     // route that is no longer displayed.
-    const call = hook.split('watchPositionAsync(')[1] ?? '';
+    // `watchFixes` is `watchPositionAsync` on native and the browser's
+    // `watchPosition` on web (location.service.ts); the same rule applies.
+    const call = hook.split('watchFixes(')[1] ?? '';
     expect(call).toContain('onFixRef.current(fix)');
     expect(call).not.toMatch(/\n\s*onFix,/);
   });

@@ -47,6 +47,8 @@ import RouteComparisonCard from '../../components/RouteComparisonCard';
 import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
 import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
+import { AndroidOnlyNote } from '../../components/web/AndroidOnlyNote';
+import { isWeb, useIsWide } from '../../platform';
 import PlaceSearch from '../../components/PlaceSearch';
 import { AS_OF_PRESETS, asOfSummary } from '../../features/risk/scheduled';
 import type { GeoResolution } from '../../types/contracts/geo';
@@ -253,6 +255,25 @@ interface Props {
  */
 const isoDaysAgo = (days: number): string =>
   new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+/**
+ * The map's round buttons. On the web they get a hover and press state (a
+ * browser has a pointer to show it with); on native they stay the plain
+ * `TouchableOpacity` they always were.
+ */
+const HoverTouchable: React.FC<any> = ({ style, children, ...rest }) => (
+  <Pressable
+    {...rest}
+    style={({ hovered, pressed }: any) => [
+      style,
+      hovered && { opacity: 0.9, transform: [{ scale: 1.06 }] },
+      pressed && { opacity: 0.7 },
+    ]}
+  >
+    {children}
+  </Pressable>
+);
+const MapButton: any = isWeb ? HoverTouchable : TouchableOpacity;
 
 const MapScreen: React.FC<Props> = ({ navigation }) => {
   const { t, mode } = useTheme();
@@ -599,6 +620,14 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Web, tablet width and up: search, layers and details live in a side panel.
+  const wide = useIsWide();
+  const panelWidth = windowWidth >= 1024 ? 380 : 340;
+  const [panelOpen, setPanelOpen] = useState(true);
+  // A pin tapped while the panel is hidden still has to show its details.
+  useEffect(() => {
+    if (selectedFlag) setPanelOpen(true);
+  }, [selectedFlag]);
 
   const requestLocation = async () => {
     try {
@@ -1265,6 +1294,46 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [region.latitude, region.longitude]);
 
+  // Web: keep the screen awake while following. Browsers stop sending position
+  // fixes to a tab on a sleeping screen, and a tab that is closed cannot follow
+  // at all (the journey's server-side check-ins still run).
+  useEffect(() => {
+    if (!isWeb || !follow.active) return;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    let lock: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+    nav.wakeLock
+      ?.request('screen')
+      .then(l => {
+        if (cancelled) void l.release();
+        else lock = l;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      void lock?.release();
+    };
+  }, [follow.active]);
+
+  // Web: show the whole candidate set when routes arrive (native keeps the
+  // camera where it was). Padding keeps the line clear of the cards.
+  useEffect(() => {
+    if (!isWeb || follow.active || calculatedRoutes.length === 0) return;
+    const coords = calculatedRoutes.flatMap(r =>
+      r.path.map(p => ({ latitude: p.latitude, longitude: p.longitude })),
+    );
+    mapRef.current?.fitToCoordinates(coords, {
+      edgePadding: wide
+        ? { top: 80, right: 80, bottom: 80, left: 80 }
+        : { top: 160, right: 40, bottom: 360, left: 40 },
+      animated: true,
+    });
+    // Only when a new set of routes arrives, not on every follow tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calculatedRoutes]);
+
   /**
    * Keep the camera on the user while following.
    *
@@ -1552,8 +1621,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
   const riskBadgeMaxWidth = (windowWidth - space.xl * 2) * 0.66;
 
-  return (
-    <View style={styles.container}>
+  const mapEl = (
       <MapView
         // The map's own light/dark, pinned to the app's theme instead of the
         // phone's, and remounted when it changes because Android reads the
@@ -1566,6 +1634,17 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
         style={styles.map}
         region={region}
         showsUserLocation
+        // Web only (no-ops on native): Leaflet's +/- on wide screens, and the two
+        // events the native map reports through other means.
+        {...(isWeb
+          ? {
+              zoomControl: wide,
+              onPanDrag: () => {
+                if (follow.active) setFollowCamera(false);
+              },
+              onRegionChangeComplete: setRegion,
+            }
+          : {})}
         // Google's own controls are off, and replaced below.
         //
         // They are positioned by the Maps SDK against the top edge of the map,
@@ -1845,30 +1924,20 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
           />
         ))}
       </MapView>
+  );
 
-      {/* Place search - demo beat 3. Hidden in route mode, which has its own inputs. */}
-      {!routeMode && (
+  const searchBlock = !routeMode && (
         <View
-          style={[styles.searchContainer, { top: searchTop }]}
+          style={[styles.searchContainer, wide ? styles.flowItem : { top: searchTop }]}
           onLayout={event => setSearchHeight(event.nativeEvent.layout.height)}
         >
           <PlaceSearch onResolved={flyToResolved} />
         </View>
-      )}
+  );
 
-      {/* A journey the server was still holding. JG1, and the whole visible
-          output of that phase.
-
-          Shown only outside route mode, which is exactly the state a cold start
-          lands in -- so force-stopping the app mid-walk and reopening it finds
-          this instead of an empty map. `loading` keeps it off the screen until
-          the launch read has answered, so it does not flash in and out.
-
-          `opaque` for the reason the search card above gives: with the blur off,
-          the fill is all that separates this card's text from the map's. */}
-      {showResume && journey.journey && (
+  const resumeBlock = showResume && journey.journey && (
         <View
-          style={[styles.searchContainer, { top: journeyCardTop }]}
+          style={[styles.searchContainer, wide ? styles.flowItem : { top: journeyCardTop }]}
           onLayout={event => setResumeHeight(event.nativeEvent.layout.height)}
         >
           <Glass
@@ -1988,22 +2057,10 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </Glass>
         </View>
-      )}
+  );
 
-      {/* Route Search Interface (Google Maps Style).
-
-          Hidden once following starts. The route comparison card below already
-          had `!follow.active`; this one did not, so pressing Start left the
-          planner sitting over the map with the navigation banner underneath it
-          -- two cards, and the source and destination fields are not something
-          anyone edits mid-walk.
-
-          It also removes the only way to reach the close button below while
-          walking, which is the second half of the same report: that button exits
-          route mode completely. The exit while following is the banner's own,
-          which stops following and brings this back. */}
-      {routeMode && !follow.active && (
-        <View style={[styles.searchContainer, { top: searchTop }]}>
+  const plannerBlock = routeMode && !follow.active && (
+        <View style={[styles.searchContainer, wide ? styles.flowItem : { top: searchTop }]}>
           {/* `padding` on the prop, never in `searchBox` -- see that style.
 
               `blur={false}` is NOT a performance trade here -- it is the fix for a
@@ -2045,6 +2102,41 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                  `numberOfLines` on each end so a long resolved name -- Nominatim
                  returns some -- shortens instead of pushing the edit affordance
                  off the row. */
+              isWeb ? (
+                // A button cannot contain a button in HTML, so on the web the close
+                // control sits beside the edit area instead of inside it.
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                  <TouchableOpacity
+                    style={[styles.planSummary, { flex: 1 }]}
+                    onPress={() => setEditingPlan(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit start and destination"
+                  >
+                <View style={[styles.inputDot, styles.sourceDot]} />
+                <Text style={styles.planSummaryText} numberOfLines={1}>
+                  {sourceQuery}
+                </Text>
+                <Ionicons name="arrow-forward" size={13} color={t.textSoft} />
+                <Text style={styles.planSummaryText} numberOfLines={1}>
+                  {destQuery}
+                </Text>
+                <Ionicons
+                  name={routeProfile === 'driving' ? 'car-outline' : 'walk-outline'}
+                  size={14}
+                  color={t.textSoft}
+                />
+                <Ionicons name="pencil" size={13} color={t.brand} />
+                  </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={toggleRouteMode}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close route planning"
+                >
+                  <Ionicons name="close" size={18} color={t.textSoft} />
+                </TouchableOpacity>
+                </View>
+              ) : (
               <TouchableOpacity
                 style={styles.planSummary}
                 onPress={() => setEditingPlan(true)}
@@ -2074,6 +2166,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
                   <Ionicons name="close" size={18} color={t.textSoft} />
                 </TouchableOpacity>
               </TouchableOpacity>
+              )
             ) : (
               <>
             <View style={styles.inputRow}>
@@ -2411,25 +2504,13 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             </Glass>
           )}
         </View>
-      )}
+  );
 
-      {/* The 80pt red SOS button that used to sit here has been removed.
-          Removed rather than moved: it was the third way to reach the same
-          `useSosController`, after the Home screen's button and the two
-          automatic triggers in Guardian (shout and shake), and on this screen
-          it cost more than it gave. It occupied the bottom-right corner, which
-          is where the route sheet and the risk badge now live, and the whole
-          overlay geometry below was arranged around avoiding an 80pt circle.
-
-          Nothing about the SOS path changed — `GuardianProvider` still holds one
-          controller for the app, still armed from the first frame, and the
-          shouted phrase and the hard shake still work on this screen. */}
-      {/* SOSFlow is rendered once by GuardianProvider at the app root. */}
-
-      {/* Report Button (Hide in route mode) */}
-      {!routeMode && (
-        <TouchableOpacity
-          style={[styles.reportButton, { top: fabColumnTop }]}
+  const reportFab = !routeMode && (
+        <MapButton
+          accessibilityRole="button"
+          accessibilityLabel="Report an incident"
+          style={[styles.reportButton, { top: wide ? space.xl : fabColumnTop }]}
           onPress={() => {
             navigation.navigate('Reports');
             setTimeout(() => {
@@ -2438,20 +2519,15 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
           }}
         >
           <Ionicons name="warning" size={24} color={t.onBrand} />
-        </TouchableOpacity>
-      )}
+        </MapButton>
+  );
 
-      {/* Enter route mode. Leaving it is the card's own close control, not this
-          button: in route mode this sat inside the route card and under it, so it
-          could not be tapped at all. It is hidden there now rather than restyled,
-          because a 56px floating circle on top of a text field was reachable but
-          still wrong. */}
-      {!routeMode && (
-        <TouchableOpacity
+  const routeFab = !routeMode && (
+        <MapButton
           style={[
             styles.actionButton,
             {
-              top: fabColumnTop + FAB_SIZE + FAB_GAP,
+              top: (wide ? space.xl : fabColumnTop) + FAB_SIZE + FAB_GAP,
               right: space.xl,
               backgroundColor: t.brand
             }
@@ -2461,24 +2537,12 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityLabel="Plan a route"
         >
           <Ionicons name="navigate" size={24} color={t.onBrand} />
-        </TouchableOpacity>
-      )}
+        </MapButton>
+  );
 
-      {/* Route comparison card — D06, beat 4.
-          Replaced ~45 lines of inline JSX that rendered `safety_score` as `58.3% Safe`
-          (defect 11's third scale) and whose "description" was a three-way ternary on the
-          index, not a reason. The card now shows the server's framed explanation, the
-          trade-off sentence, the flags behind the score, and any caveat about how the
-          answer was produced. */}
-      {/* The comparison card and the navigation banner are mutually exclusive, and
-          that is the design rather than a layout convenience. The card answers
-          "which of these routes should I take" -- three candidates, safety scores,
-          flag lists, a trade-off sentence. Once following has started that question
-          is settled, and the screen's job becomes "am I going the right way".
-          Leaving both up would bury the instruction in a sheet you have to expand
-          one-handed while walking. */}
-      {routeMode && calculatedRoutes.length > 0 && !follow.active && (
+  const routeCardBlock = routeMode && calculatedRoutes.length > 0 && !follow.active && (
         <RouteComparisonCard
+          inline={wide}
           routes={calculatedRoutes}
           selectedIndex={selectedRouteIndex}
           onSelect={setSelectedRouteIndex}
@@ -2554,10 +2618,11 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             })();
           }}
         />
-      )}
+  );
 
-      {routeMode && follow.active && (
+  const bannerBlock = routeMode && follow.active && (
         <NavigationBanner
+          inline={wide}
           phase={follow.phase}
           turn={follow.turn}
           step={follow.step}
@@ -2579,13 +2644,9 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             setFollowCamera(true);
           }}
         />
-      )}
+  );
 
-      {/* Following, but the user has panned away. One tap back, and nothing happens
-          automatically -- a camera that re-centres on its own while someone is
-          looking at a side street is the behaviour that makes people put the phone
-          away. */}
-      {follow.active && !followCamera && (
+  const recentreBlock = follow.active && !followCamera && (
         // The wrapper is what centres the chip. `alignSelf` on an absolutely
         // positioned element with left:0 and right:0 does nothing -- the element
         // simply spans the width, and a full-width transparent touch target over a
@@ -2593,7 +2654,7 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
         // everywhere except on the chip itself.
         <View
           pointerEvents="box-none"
-          style={[styles.recentreRow, { bottom: bottomFloor + space.lg + 92 }]}
+          style={[styles.recentreRow, { bottom: wide ? space.xxl + 24 : bottomFloor + space.lg + 92 }]}
         >
           <Pressable
             onPress={() => setFollowCamera(true)}
@@ -2605,23 +2666,20 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.recentreText}>Re-centre</Text>
           </Pressable>
         </View>
-      )}
+  );
 
-      {/* Risk layer status, refresh, and "fetch news now" (D04).
-          Small, but it is what turns "the map looks the same as yesterday" into a
-          readable answer: a flag count and when the news was last read, or the reason
-          there is none. Bottom-left since D04: at the top it sat under the search card
-          (zIndex 10) and could not be seen at all. */}
-      {!routeMode && (
+  const badgeBlock = !routeMode && (
         <View
           style={[
             styles.riskBadge,
-            {
-              bottom: bottomFloor + space.xxl,
-              // A content-sized badge with no bound slid under the SOS button once
-              // the label grew. Bounded here; the label ellipsizes instead.
-              maxWidth: riskBadgeMaxWidth,
-            },
+            wide
+              ? styles.flowBadge
+              : {
+                  bottom: bottomFloor + space.xxl,
+                  // A content-sized badge with no bound slid under the SOS button once
+                  // the label grew. Bounded here; the label ellipsizes instead.
+                  maxWidth: riskBadgeMaxWidth,
+                },
           ]}
         >
           <View
@@ -2704,54 +2762,40 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             </TouchableOpacity>
           )}
         </View>
-      )}
+  );
 
-      {/* Locate, and face north. Google's two, in a place a thumb can reach.
-          Above the time control rather than below it: the bottom strip belongs
-          to the thing that changes what the map is showing, and these only
-          change where you are looking. Right-hand side, stacked, so they line up
-          under the report and route buttons rather than starting a third column. */}
-      {!routeMode && asOfHeight > 0 && (
+  const controlsBlock = (wide || (!routeMode && asOfHeight > 0)) && (
         <View
           style={[
             styles.mapControls,
-            { bottom: overlayFloor + space.sm + asOfHeight + space.md },
+            { bottom: wide ? 120 : overlayFloor + space.sm + asOfHeight + space.md },
           ]}
         >
-          <TouchableOpacity
-            style={styles.mapControl}
-            onPress={faceNorth}
-            accessibilityRole="button"
-            accessibilityLabel="Face the map north"
-          >
-            <Ionicons name="compass-outline" size={22} color={t.textSoft} />
-          </TouchableOpacity>
-          <TouchableOpacity
+          {/* No compass on the web map: it does not rotate. */}
+          {!isWeb && (
+            <MapButton
+              style={styles.mapControl}
+              onPress={faceNorth}
+              accessibilityRole="button"
+              accessibilityLabel="Face the map north"
+            >
+              <Ionicons name="compass-outline" size={22} color={t.textSoft} />
+            </MapButton>
+          )}
+          <MapButton
             style={[styles.mapControl, styles.mapControlLast]}
             onPress={recentreOnMe}
             accessibilityRole="button"
             accessibilityLabel="Centre the map on my location"
           >
             <Ionicons name="locate" size={22} color={t.brand} />
-          </TouchableOpacity>
+          </MapButton>
         </View>
-      )}
+  );
 
-      {/* The time control. Demo beat 8 — and the reason it ships.
-          It arrived in D02 behind `__DEV__`, as the only way to make decay
-          showable: without it, beat 5 means standing on stage saying "trust me,
-          in three hours this will fade". D09 takes the `__DEV__` off, because the
-          same control answers a question no competing product asks — what will
-          this road be like tomorrow? Forward-dated flags are served only inside
-          their window, so a procession announced for tomorrow is genuinely absent
-          at Now and genuinely there at Tomorrow.
-
-          Presets rather than a slider, deliberately: a slider needs a dependency
-          the project does not have, a dragged value fires a request per frame, and
-          six taps are repeatable on stage in a way a drag is not. */}
-      {!routeMode && (
+  const asOfBlock = !routeMode && (
         <View
-          style={[styles.asOfBar, { bottom: overlayFloor + space.sm }]}
+          style={[styles.asOfBar, wide ? styles.flowBar : { bottom: overlayFloor + space.sm }]}
           onLayout={event => setAsOfHeight(event.nativeEvent.layout.height)}
         >
           <Text style={styles.asOfLabel}>{asOfSummary(asOfOffsetHours, riskFlags, Date.now())}</Text>
@@ -2785,23 +2829,28 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
             ))}
           </View>
         </View>
-      )}
+  );
 
-      {/* Flag detail sheet. Demo beat 2. */}
+  const flagSheetBlock = (
       <RiskFlagSheet
-        flag={selectedFlag}
+        inline={wide}
+        // In the web panel the route planner owns the space; the pin's details
+        // are still there when route mode closes.
+        flag={wide && routeMode ? null : selectedFlag}
         asOf={riskAsOf}
         onClose={() => setSelectedFlag(null)}
       />
+  );
 
-      {/* Loading Indicator */}
-      {isRouting && (
+  const loadingBlock = isRouting && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="large" color={t.brand} />
           <Text style={styles.loadingText}>Calculating safest route...</Text>
         </View>
-      )}
+  );
 
+  const tailBlock = (
+    <>
       {/* Crime Details Modal */}
       {/* A detail the user opened by tapping a pin, so `dismissable`. */}
       {/* A tapped news-crime pin. S30.
@@ -2957,6 +3006,195 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
 
       {/* Everything else this screen says. */}
       <Dialog {...dialogProps} />
+    </>
+  );
+
+  if (wide) {
+    return (
+      <View style={styles.wideRoot}>
+        {panelOpen && (
+          <View style={[styles.panel, { width: panelWidth }]}>
+            <View style={styles.panelHeader}>
+              <Text style={styles.panelTitle}>Map</Text>
+              <Pressable
+                onPress={() => setPanelOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Hide the side panel"
+                style={({ hovered, pressed }: any) => [
+                  styles.panelToggle,
+                  (hovered || pressed) && styles.panelToggleHover,
+                ]}
+              >
+                <Ionicons name="chevron-back" size={18} color={t.textSoft} />
+              </Pressable>
+            </View>
+            <ScrollView
+              style={styles.panelScroll}
+              contentContainerStyle={styles.panelBody}
+              keyboardShouldPersistTaps="always"
+            >
+              {searchBlock}
+              {plannerBlock}
+              {resumeBlock}
+              {bannerBlock}
+              {follow.active && (
+                <AndroidOnlyNote
+                  compact
+                  feature="Following a route with the screen off"
+                  detail="Keep this tab open while you travel. Check-in emails and SMS still run on the server."
+                />
+              )}
+              {routeCardBlock}
+              {flagSheetBlock}
+              {badgeBlock && (
+                <Text style={styles.panelSection}>Layers and time</Text>
+              )}
+              {badgeBlock}
+              {asOfBlock}
+            </ScrollView>
+          </View>
+        )}
+        <View style={styles.mapArea}>
+          {mapEl}
+          {!panelOpen && (
+            <Pressable
+              onPress={() => setPanelOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Show the side panel"
+              style={({ hovered, pressed }: any) => [
+                styles.panelOpen,
+                (hovered || pressed) && styles.panelToggleHover,
+              ]}
+            >
+              <Ionicons name="menu" size={18} color={t.text} />
+              <Text style={styles.panelOpenText}>Search and layers</Text>
+            </Pressable>
+          )}
+          {reportFab}
+          {routeFab}
+          {recentreBlock}
+          {controlsBlock}
+          {loadingBlock}
+        </View>
+        {tailBlock}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      {mapEl}
+
+      {/* Place search - demo beat 3. Hidden in route mode, which has its own inputs. */}
+      {searchBlock}
+
+      {/* A journey the server was still holding. JG1, and the whole visible
+          output of that phase.
+
+          Shown only outside route mode, which is exactly the state a cold start
+          lands in -- so force-stopping the app mid-walk and reopening it finds
+          this instead of an empty map. `loading` keeps it off the screen until
+          the launch read has answered, so it does not flash in and out.
+
+          `opaque` for the reason the search card above gives: with the blur off,
+          the fill is all that separates this card's text from the map's. */}
+      {resumeBlock}
+
+      {/* Route Search Interface (Google Maps Style).
+
+          Hidden once following starts. The route comparison card below already
+          had `!follow.active`; this one did not, so pressing Start left the
+          planner sitting over the map with the navigation banner underneath it
+          -- two cards, and the source and destination fields are not something
+          anyone edits mid-walk.
+
+          It also removes the only way to reach the close button below while
+          walking, which is the second half of the same report: that button exits
+          route mode completely. The exit while following is the banner's own,
+          which stops following and brings this back. */}
+      {plannerBlock}
+
+      {/* The 80pt red SOS button that used to sit here has been removed.
+          Removed rather than moved: it was the third way to reach the same
+          `useSosController`, after the Home screen's button and the two
+          automatic triggers in Guardian (shout and shake), and on this screen
+          it cost more than it gave. It occupied the bottom-right corner, which
+          is where the route sheet and the risk badge now live, and the whole
+          overlay geometry below was arranged around avoiding an 80pt circle.
+
+          Nothing about the SOS path changed — `GuardianProvider` still holds one
+          controller for the app, still armed from the first frame, and the
+          shouted phrase and the hard shake still work on this screen. */}
+      {/* SOSFlow is rendered once by GuardianProvider at the app root. */}
+
+      {/* Report Button (Hide in route mode) */}
+      {reportFab}
+
+      {/* Enter route mode. Leaving it is the card's own close control, not this
+          button: in route mode this sat inside the route card and under it, so it
+          could not be tapped at all. It is hidden there now rather than restyled,
+          because a 56px floating circle on top of a text field was reachable but
+          still wrong. */}
+      {routeFab}
+
+      {/* Route comparison card — D06, beat 4.
+          Replaced ~45 lines of inline JSX that rendered `safety_score` as `58.3% Safe`
+          (defect 11's third scale) and whose "description" was a three-way ternary on the
+          index, not a reason. The card now shows the server's framed explanation, the
+          trade-off sentence, the flags behind the score, and any caveat about how the
+          answer was produced. */}
+      {/* The comparison card and the navigation banner are mutually exclusive, and
+          that is the design rather than a layout convenience. The card answers
+          "which of these routes should I take" -- three candidates, safety scores,
+          flag lists, a trade-off sentence. Once following has started that question
+          is settled, and the screen's job becomes "am I going the right way".
+          Leaving both up would bury the instruction in a sheet you have to expand
+          one-handed while walking. */}
+      {routeCardBlock}
+
+      {bannerBlock}
+
+      {/* Following, but the user has panned away. One tap back, and nothing happens
+          automatically -- a camera that re-centres on its own while someone is
+          looking at a side street is the behaviour that makes people put the phone
+          away. */}
+      {recentreBlock}
+
+      {/* Risk layer status, refresh, and "fetch news now" (D04).
+          Small, but it is what turns "the map looks the same as yesterday" into a
+          readable answer: a flag count and when the news was last read, or the reason
+          there is none. Bottom-left since D04: at the top it sat under the search card
+          (zIndex 10) and could not be seen at all. */}
+      {badgeBlock}
+
+      {/* Locate, and face north. Google's two, in a place a thumb can reach.
+          Above the time control rather than below it: the bottom strip belongs
+          to the thing that changes what the map is showing, and these only
+          change where you are looking. Right-hand side, stacked, so they line up
+          under the report and route buttons rather than starting a third column. */}
+      {controlsBlock}
+
+      {/* The time control. Demo beat 8 — and the reason it ships.
+          It arrived in D02 behind `__DEV__`, as the only way to make decay
+          showable: without it, beat 5 means standing on stage saying "trust me,
+          in three hours this will fade". D09 takes the `__DEV__` off, because the
+          same control answers a question no competing product asks — what will
+          this road be like tomorrow? Forward-dated flags are served only inside
+          their window, so a procession announced for tomorrow is genuinely absent
+          at Now and genuinely there at Tomorrow.
+
+          Presets rather than a slider, deliberately: a slider needs a dependency
+          the project does not have, a dragged value fires a request per frame, and
+          six taps are repeatable on stage in a way a drag is not. */}
+      {asOfBlock}
+
+      {/* Flag detail sheet. Demo beat 2. */}
+      {flagSheetBlock}
+
+      {/* Loading Indicator */}
+      {loadingBlock}
+
+      {tailBlock}
     </View>
   );
 };
@@ -3266,6 +3504,56 @@ StyleSheet.create({
       ...type.body,
       color: t.textSoft,
     },
+    // Web side panel (tablet and desktop). The overlay cards below are absolutely
+    // positioned over a full-bleed map on a phone; in the panel they flow.
+    flowItem: { position: 'relative', left: 0, right: 0, top: 0, alignSelf: 'stretch' },
+    flowBadge: { position: 'relative', left: 0, alignSelf: 'stretch' },
+    flowBar: { position: 'relative', left: 0, right: 0, alignSelf: 'stretch' },
+    wideRoot: { flex: 1, flexDirection: 'row', backgroundColor: t.bg },
+    mapArea: { flex: 1, minWidth: 0, position: 'relative' },
+    panel: {
+      backgroundColor: t.bg,
+      borderRightWidth: 1,
+      borderRightColor: t.line,
+      zIndex: 20,
+    },
+    panelHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.lg,
+      paddingTop: space.lg,
+      paddingBottom: space.sm,
+    },
+    panelTitle: { ...type.title, color: t.text },
+    panelToggle: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    panelToggleHover: { backgroundColor: t.fillSoft },
+    panelScroll: { flex: 1 },
+    panelBody: { padding: space.lg, paddingTop: space.sm, gap: space.md },
+    panelSection: { ...type.caption, color: t.textSoft, marginTop: space.sm },
+    panelOpen: {
+      position: 'absolute',
+      top: space.xl,
+      left: space.xl,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      paddingHorizontal: space.lg,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: t.surface,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderColor: t.line,
+      zIndex: 12,
+      ...lift(t, 3),
+    },
+    panelOpenText: { ...type.bodyStrong, color: t.text },
     searchContainer: {
       position: 'absolute',
       left: space.xl,
