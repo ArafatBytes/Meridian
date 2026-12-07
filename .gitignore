@@ -136,6 +136,7 @@ frontend/node_modules/
 frontend/.expo/
 frontend/.expo-shared/
 frontend/dist/
+frontend/dist-web/
 frontend/build/
 frontend/web-build/
 frontend/npm-debug.*
