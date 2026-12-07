@@ -53,6 +53,10 @@ import { supabase } from '../../lib/supabase';
 import { EmergencyContact } from '../../types';
 import { ProfileStackParamList } from '../../types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { capabilities } from '../../platform/capabilities';
+import { useIsWide } from '../../platform/responsive';
+import { canWebShare, copyText, useEmbedded, webShare } from './webShared';
+import { pickWebContact } from './webContacts';
 
 type EmergencyContactsScreenNavigationProp = NativeStackNavigationProp<
   ProfileStackParamList,
@@ -68,6 +72,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(makeStyles);
   const { user } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const { embedded } = useEmbedded();
+  const wide = useIsWide();
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalVisible, setIsModalVisible] = useState(false);
@@ -99,13 +105,36 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
   const smsFor = (contactId: string): ContactSms | undefined =>
     safetyNet?.contacts.find(c => c.contact_id === contactId);
 
+  const showInviteToCopy = (contact: EmergencyContact, message: string) => {
+    dialog.show({
+      title: `Invite ${contact.name}`,
+      message: `Send them this message in a text or chat:
+
+${message}`,
+      tone: 'info',
+      icon: 'chatbubble-ellipses-outline',
+      actions: [
+        { label: 'Close' },
+        { label: 'Copy message', primary: true, onPress: () => { copyText(message); } },
+      ],
+    });
+  };
+
   const inviteBySms = async (contact: EmergencyContact) => {
     try {
       setInvitingId(contact.id);
       const invite = await safetyNetService.invite(contact.id);
       // The phone's own share sheet: the traveller sends this from their own
       // SMS or WhatsApp. Meridian never texts someone who hasn't opted in.
-      await Share.share({ message: invite.message });
+      if (Platform.OS === 'web') {
+        // Phones in a browser get the share sheet. A laptop has nothing to
+        // share to, so show the message to copy and paste into any chat.
+        // A closed share sheet is the user's choice: nothing more to show.
+        if (!wide && canWebShare()) await webShare(invite.message);
+        else showInviteToCopy(contact, invite.message);
+      } else {
+        await Share.share({ message: invite.message });
+      }
       fetchSmsStates();
     } catch (error: any) {
       dialog.show({
@@ -151,7 +180,31 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
     return status === 'granted';
   };
 
+  // Chrome on Android only. Phone numbers come back in any format, so turn
+  // +880 1X... into the 01X... the rest of the app stores. Anything missing
+  // (most contacts have no email) goes to the form to finish by hand.
+  const pickContactFromBrowser = async () => {
+    try {
+      const picked = await pickWebContact();
+      if (!picked) return;
+      let digits = picked.phone.replace(/\D/g, '');
+      if (digits.startsWith('880')) digits = `0${digits.slice(3)}`;
+      setContactName(picked.name.trim());
+      setContactPhone(digits.slice(0, 11));
+      setContactEmail(picked.email.trim());
+      setIsModalVisible(true);
+    } catch (error: any) {
+      dialog.show({
+        title: 'Could not open your contacts',
+        message: 'Type the contact in instead.',
+        tone: 'warn',
+        icon: 'people-outline',
+      });
+    }
+  };
+
   const pickContactFromDevice = async () => {
+    if (Platform.OS === 'web') return pickContactFromBrowser();
     try {
       const hasPermission = await requestContactsPermission();
       if (!hasPermission) {
@@ -460,6 +513,99 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
     );
   };
 
+  // Wide web: one table row per contact. Name, phone and email are selectable
+  // so they can be copied; the SMS column is the same state the cards show.
+  const renderContactRow = ({ item }: { item: EmergencyContact }) => {
+    const sms = smsFor(item.id);
+    const state = sms?.status ?? 'none';
+    const available = !!safetyNet?.available;
+    const waiting = available && state === 'invited' && !!sms?.invite_code;
+    const busy = invitingId === item.id;
+    const price = safetyNet?.price ?? DEFAULT_PRICE;
+    return (
+      <View style={styles.tRowWrap}>
+        <View style={styles.tRow}>
+          <View style={[styles.tCell, styles.tName]}>
+            <View style={styles.tAvatar}>
+              <Ionicons name="person" size={16} color={t.onBrand} />
+            </View>
+            <Text selectable numberOfLines={1} style={styles.tNameText}>{item.name}</Text>
+          </View>
+          <Text selectable numberOfLines={1} style={[styles.tCell, styles.tPhone, styles.tText]}>
+            {item.phone}
+          </Text>
+          <Text selectable numberOfLines={1} style={[styles.tCell, styles.tEmail, styles.tText]}>
+            {item.email}
+          </Text>
+          <View style={[styles.tCell, styles.tSms]}>
+            {!available ? (
+              <Text style={styles.smsHint}>Not available</Text>
+            ) : state === 'active' ? (
+              <View style={[styles.smsBadge, { backgroundColor: t.okSoft }]}>
+                <Ionicons name="chatbubble" size={12} color={t.ok} />
+                <Text style={[styles.smsBadgeText, { color: t.ok }]}>SMS alerts on</Text>
+              </View>
+            ) : (
+              <>
+                {waiting ? (
+                  <View style={[styles.smsBadge, { backgroundColor: t.warnSoft }]}>
+                    <Ionicons name="time-outline" size={12} color={t.warn} />
+                    <Text style={[styles.smsBadgeText, { color: t.warn }]}>Waiting</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.smsHint}>
+                    {state === 'stopped' ? 'SMS off' : 'No SMS yet'}
+                  </Text>
+                )}
+                <TouchableOpacity
+                  accessibilityLabel={`Invite ${item.name} by SMS`}
+                  style={styles.smsInvite}
+                  onPress={() => inviteBySms(item)}
+                  disabled={busy}
+                >
+                  {busy ? (
+                    <ActivityIndicator size="small" color={t.brand} />
+                  ) : (
+                    <Text style={styles.smsInviteText}>
+                      {waiting ? 'Resend' : state === 'stopped' ? 'Invite again' : 'Invite'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+          <TouchableOpacity
+            accessibilityLabel={`Remove ${item.name}`}
+            style={styles.tDelete}
+            onPress={() => deleteEmergencyContact(item)}
+          >
+            <Ionicons name="trash-outline" size={20} color={t.danger} />
+          </TouchableOpacity>
+        </View>
+        {waiting && safetyNet && (
+          <Text selectable style={[styles.smsHint, styles.smsHowTo, styles.tHowTo]}>
+            {`They pay ${price}, renewed daily until they text STOP ${safetyNet.keyword.toLowerCase()} to ${safetyNet.short_code}.\n`}
+            {joinSteps(safetyNet.keyword, safetyNet.short_code, sms?.invite_code)
+              .map((step, i) => `${i + 1}. ${step}`)
+              .join('\n')}
+            {'\nIf their number already has this plan, they only need step 3.'}
+          </Text>
+        )}
+      </View>
+    );
+  };
+
+  const renderTableHead = () =>
+    contacts.length === 0 ? null : (
+      <View style={[styles.tRow, styles.tHead]}>
+        <Text style={[styles.tCell, styles.tName, styles.tHeadText]}>Name</Text>
+        <Text style={[styles.tCell, styles.tPhone, styles.tHeadText]}>Phone</Text>
+        <Text style={[styles.tCell, styles.tEmail, styles.tHeadText]}>Email</Text>
+        <Text style={[styles.tCell, styles.tSms, styles.tHeadText]}>SMS alerts</Text>
+        <View style={styles.tDelete} />
+      </View>
+    );
+
   const renderContactItem = ({ item }: { item: EmergencyContact }) => (
     <View style={styles.contactCard}>
       <View style={styles.contactItemRow}>
@@ -484,37 +630,61 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
+      <View style={[styles.loadingContainer, embedded && { backgroundColor: 'transparent' }]}>
         <ActivityIndicator size="large" color={t.brand} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, embedded && { backgroundColor: 'transparent' }]}>
       {/* The ambient field, behind everything. `glassSurface` is a
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
-      <Aurora intensity="ambient" />
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Emergency Contacts</Text>
-        <View style={styles.placeholder} />
-      </View>
+      {!embedded && <Aurora intensity="ambient" />}
+      {/* Header. In the desktop settings pane the pane draws the title. */}
+      {!embedded && (
+        <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Emergency Contacts</Text>
+          <View style={styles.placeholder} />
+        </View>
+      )}
+
+      {/* Wide web: the add buttons live in a toolbar above the table, where a
+          mouse user looks, not in a bar pinned to the bottom of a monitor. */}
+      {wide && (
+        <View style={styles.toolbar}>
+          <Text style={styles.toolbarText}>
+            {contacts.length === 1 ? '1 contact' : `${contacts.length} contacts`} get your SOS.
+          </Text>
+          {capabilities.deviceContacts && (
+            <TouchableOpacity style={styles.toolButton} onPress={pickContactFromDevice}>
+              <Ionicons name="people-outline" size={18} color={t.brand} />
+              <Text style={styles.toolButtonText}>From contacts</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity style={styles.toolPrimary} onPress={openManualAddModal}>
+            <Ionicons name="add" size={20} color={t.onBrand} />
+            <Text style={styles.toolPrimaryText}>Add contact</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Contact List */}
       <FlatList
         data={contacts}
-        renderItem={renderContactItem}
+        renderItem={wide ? renderContactRow : renderContactItem}
+        ListHeaderComponent={wide ? renderTableHead : undefined}
         keyExtractor={item => item.id}
         contentContainerStyle={[
           styles.listContent,
+          wide && styles.listContentWide,
           contacts.length === 0 && styles.listContentEmpty,
         ]}
         ListEmptyComponent={renderEmptyState}
@@ -534,7 +704,9 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
           half under the home indicator and the bottom of their labels is
           clipped. The tab bar is not a factor -- this is a pushed screen, and
           the bar slides away on those. */}
+      {!wide && (
       <View style={[styles.buttonContainer, { paddingBottom: insets.bottom + space.sm }]}>
+        {capabilities.deviceContacts && (
         <TouchableOpacity
           style={styles.addButton}
           onPress={pickContactFromDevice}
@@ -546,6 +718,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
           />
           <Text style={styles.addButtonText}>From Contacts</Text>
         </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={[styles.addButton, styles.manualButton]}
@@ -555,13 +728,14 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.addButtonText}>Add Manually</Text>
         </TouchableOpacity>
       </View>
+      )}
 
       {/* Manual Add Modal.
           `avoidKeyboard` because it is a form; not `dismissable`, because a
           stray tap on the scrim would throw away a half-typed contact. */}
       <Sheet
         visible={isModalVisible}
-        variant="bottom"
+        variant={wide ? 'center' : 'bottom'}
         onClose={() => setIsModalVisible(false)}
         avoidKeyboard
         padding={0}
@@ -584,6 +758,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
                       placeholderTextColor={t.textSoft}
                       value={contactName}
                       onChangeText={setContactName}
+                      returnKeyType="next"
                     />
                   </View>
 
@@ -597,6 +772,7 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
                       onChangeText={setContactPhone}
                       keyboardType="phone-pad"
                       maxLength={11}
+                      returnKeyType="next"
                     />
                     <Text style={styles.inputHint}>
                       Enter 11-digit Bangladeshi phone number
@@ -613,6 +789,8 @@ const EmergencyContactsScreen: React.FC<Props> = ({ navigation }) => {
                       onChangeText={setContactEmail}
                       keyboardType="email-address"
                       autoCapitalize="none"
+                      returnKeyType="done"
+                      onSubmitEditing={handleManualAdd}
                     />
                   </View>
 
@@ -673,6 +851,63 @@ StyleSheet.create({
     listContent: {
       padding: space.xl,
     },
+    listContentWide: {
+      width: '100%',
+      maxWidth: 1120,
+      alignSelf: 'center',
+      padding: space.lg,
+    },
+    toolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      paddingHorizontal: space.xl,
+      paddingTop: space.lg,
+    },
+    toolbarText: { ...type.small, color: t.textSoft, flex: 1 },
+    toolButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.sm,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: t.brand,
+    },
+    toolButtonText: { ...type.bodyStrong, color: t.brand },
+    toolPrimary: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.sm + 2,
+      borderRadius: radius.md,
+      backgroundColor: t.brand,
+    },
+    toolPrimaryText: { ...type.bodyStrong, color: t.onBrand },
+    // Table
+    tHead: { borderBottomColor: t.line, borderBottomWidth: 1, paddingVertical: space.sm },
+    tHeadText: { ...type.overline, color: t.textFaint, textTransform: 'uppercase' },
+    tRowWrap: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line },
+    tRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.md, gap: space.md },
+    tCell: { minWidth: 0 },
+    tName: { flex: 1.2, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    tPhone: { flex: 1 },
+    tEmail: { flex: 1.5 },
+    tSms: { flex: 1.3, flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+    tText: { ...type.small, color: t.textSoft },
+    tNameText: { ...type.bodyStrong, color: t.text, flexShrink: 1 },
+    tAvatar: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: t.brand,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tDelete: { width: 36, alignItems: 'center', padding: space.xs },
+    tHowTo: { marginBottom: space.md, marginLeft: 38 },
     listContentEmpty: {
       flex: 1,
     },

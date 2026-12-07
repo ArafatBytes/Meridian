@@ -49,6 +49,9 @@ import { useAuthStore } from '../../store';
 import { SOSHotWord, ProfileStackParamList } from '../../types';
 import { hotWordProblem } from '../../features/voice/hotwords';
 import { dictateOnce } from '../../features/voice/dictate';
+import AndroidOnlyNote from '../../components/web/AndroidOnlyNote';
+import { useBodyWidth, useEmbedded } from './webShared';
+import { dictateOnceWeb, webSpeechSupported } from './webDictate';
 
 type SOSHotWordsScreenNavigationProp = NativeStackNavigationProp<
   ProfileStackParamList,
@@ -64,6 +67,10 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(makeStyles);
   const { user } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const { embedded } = useEmbedded();
+  const bodyWidth = useBodyWidth('form');
+  const isWeb = Platform.OS === 'web';
+  const canDictate = !isWeb || webSpeechSupported();
   const [hotWords, setHotWords] = useState<SOSHotWord[]>([]);
   const [newHotWord, setNewHotWord] = useState('');
   const [loading, setLoading] = useState(false);
@@ -212,7 +219,9 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
     if (isTranscribing) return;
     setIsTranscribing(true);
     try {
-      const result = await dictateOnce();
+      const result = isWeb
+        ? { transcript: await dictateOnceWeb(), confidence: -1 }
+        : await dictateOnce();
       if (!result.transcript) {
         dialog.show({
           title: 'Nothing heard',
@@ -225,7 +234,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
       setNewHotWord(result.transcript);
     } catch (error: any) {
       dialog.show({
-        title: 'Cannot dictate on this phone',
+        title: isWeb ? 'Cannot dictate here' : 'Cannot dictate on this phone',
         message: error?.message ?? 'Type the phrase instead.',
         tone: 'warn',
         icon: 'mic-off-outline',
@@ -252,7 +261,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, embedded && { backgroundColor: 'transparent' }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       {/* The ambient field, behind everything. `glassSurface` is a translucent
@@ -260,24 +269,39 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
           theme/surfaces.ts. `<Aurora />` with no children is already absolutely
           positioned and `pointerEvents="box-none"`, so as the first child it
           sits behind the rest without touching the layout. */}
-      <Aurora intensity="ambient" />
-      {/* Header with Back Button */}
-      <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>SOS Hot Words</Text>
-        <View style={styles.placeholder} />
-      </View>
+      {!embedded && <Aurora intensity="ambient" />}
+      {/* Header with Back Button. The desktop settings pane draws its own. */}
+      {!embedded && (
+        <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>SOS Hot Words</Text>
+          <View style={styles.placeholder} />
+        </View>
+      )}
+      <View style={[{ flex: 1 }, bodyWidth]}>
 
       {/* B8. Listening itself is armed on the Guardian screen, not here.
           This screen manages the phrase list; Guardian owns the microphone,
           the shout threshold and the live meters -- and it owns them because
           the recogniser session must exist exactly once for the whole app. A
           second one here would be a second session on the same microphone. */}
+      {isWeb && (
+        <View style={styles.webNote}>
+          <AndroidOnlyNote
+            feature="Listening for your phrases with the app closed"
+            detail={
+              webSpeechSupported()
+                ? 'In a browser, voice SOS only listens while Meridian is open in a tab. Dictating a phrase here uses your browser speech service.'
+                : 'In a browser, voice SOS only listens while Meridian is open in a tab, and this browser cannot listen at all. You can still type your phrases here.'
+            }
+          />
+        </View>
+      )}
       <TouchableOpacity
         style={styles.guardianLink}
         onPress={() => navigation.navigate('Guardian')}
@@ -300,7 +324,10 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
             placeholderTextColor={t.textSoft}
             value={newHotWord}
             onChangeText={setNewHotWord}
-            multiline
+            // A phrase is one line. On a keyboard, Enter adds it.
+            multiline={!isWeb}
+            returnKeyType="done"
+            onSubmitEditing={addHotWord}
             maxLength={200}
           />
         </View>
@@ -310,6 +337,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
               by itself when you stop speaking, so there is nothing to cap and
               nothing to stop -- the 30-second limit existed to bound a recording
               that was about to be uploaded. */}
+          {canDictate && (
           <TouchableOpacity
             style={[styles.voiceButton, isTranscribing && styles.listeningButton]}
             onPress={startVoiceInput}
@@ -329,6 +357,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
               {isTranscribing ? 'Listening…' : 'Dictate'}
             </Text>
           </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={[
@@ -368,6 +397,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
           />
         )}
       </View>
+      </View>
       {/* Without this the camera and progress modals never render and
           `sos.start()` silently does nothing -- the same wiring HomeScreen and
           MapScreen do. */}
@@ -382,6 +412,7 @@ StyleSheet.create({
       flex: 1,
       backgroundColor: t.bg,
     },
+    webNote: { marginHorizontal: space.xl, marginTop: space.lg },
     guardianLink: {
       ...glassSurface(t),
       flexDirection: 'row',

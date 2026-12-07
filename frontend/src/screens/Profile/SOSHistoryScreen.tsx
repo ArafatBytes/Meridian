@@ -27,6 +27,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Linking,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -39,10 +41,21 @@ import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { sosService, type SosHistoryEntry } from '../../services/sos.service';
 import { messageOf } from '../../services/casework.service';
+import { useIsWide } from '../../platform/responsive';
+import { useBodyWidth, useEmbedded } from './webShared';
+
+/**
+ * The server sends UTC. If a zone is ever missing, read it as UTC rather than
+ * as the viewer's local time, or every alert would be shifted by their offset.
+ */
+function parseTime(iso: string): Date {
+  if (Platform.OS !== 'web') return new Date(iso);
+  return new Date(/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);
+}
 
 /** "10 Oct 2026, 21:40" — a date, because an SOS from last month is not "3 weeks ago". */
 function sentAt(iso: string): string {
-  const at = new Date(iso);
+  const at = parseTime(iso);
   return `${at.toLocaleDateString([], {
     day: '2-digit',
     month: 'short',
@@ -76,6 +89,9 @@ const SOSHistoryScreen: React.FC = () => {
   const styles = useStyles(makeStyles);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { embedded } = useEmbedded();
+  const wide = useIsWide();
+  const bodyWidth = useBodyWidth('page');
 
   const [entries, setEntries] = useState<SosHistoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,18 +122,26 @@ const SOSHistoryScreen: React.FC = () => {
   }, [load]);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: embedded ? 0 : insets.top },
+        embedded && { backgroundColor: 'transparent' },
+      ]}
+    >
       {/* The ambient field, behind everything. `glassSurface` is a
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
-      <Aurora intensity="ambient" />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>SOS History</Text>
-        <View style={{ width: 24 }} />
-      </View>
+      {!embedded && <Aurora intensity="ambient" />}
+      {!embedded && (
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>SOS History</Text>
+          <View style={{ width: 24 }} />
+        </View>
+      )}
 
       {entries === null ? (
         <View style={styles.centre}>
@@ -125,7 +149,7 @@ const SOSHistoryScreen: React.FC = () => {
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}
+          contentContainerStyle={[styles.body, bodyWidth, { paddingBottom: insets.bottom + space.xxl }]}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
           }
@@ -148,7 +172,99 @@ const SOSHistoryScreen: React.FC = () => {
             </View>
           )}
 
-          {entries.map(entry => {
+          {wide && entries.length > 0 && (
+            <View style={styles.table}>
+              <View style={[styles.tRow, styles.tHead]}>
+                <Text style={[styles.tHeadText, styles.tWhen]}>Sent</Text>
+                <Text style={[styles.tHeadText, styles.tState]}>Delivery</Text>
+                <Text style={[styles.tHeadText, styles.tWho]}>Contacts</Text>
+                <Text style={[styles.tHeadText, styles.tWhere]}>Location</Text>
+                <Text style={[styles.tHeadText, styles.tTags]}>Details</Text>
+              </View>
+              {entries.map(entry => {
+                const state = delivery(entry, t);
+                return (
+                  <View key={entry.id} style={styles.tRowWrap}>
+                    <View style={styles.tRow}>
+                      <Text selectable style={[styles.when, styles.tWhen]}>
+                        {sentAt(entry.timestamp)}
+                      </Text>
+                      <View style={styles.tState}>
+                        <View style={[styles.pill, { backgroundColor: `${state.colour}22` }]}>
+                          <Ionicons name={state.icon} size={13} color={state.colour} />
+                          <Text style={[styles.pillText, { color: state.colour }]}>{state.label}</Text>
+                        </View>
+                      </View>
+                      <Text style={[styles.detail, styles.tWho]}>
+                        {entry.recipient_count === 0
+                          ? 'None notified'
+                          : `${entry.recipient_count} ${entry.recipient_count === 1 ? 'contact' : 'contacts'}`}
+                      </Text>
+                      <View style={styles.tWhere}>
+                        <Text selectable style={styles.coords}>
+                          {entry.latitude.toFixed(5)}, {entry.longitude.toFixed(5)}
+                        </Text>
+                        <TouchableOpacity
+                          accessibilityRole="link"
+                          accessibilityLabel="Open this location on a map"
+                          onPress={() =>
+                            Linking.openURL(
+                              `https://www.openstreetmap.org/?mlat=${entry.latitude}&mlon=${entry.longitude}#map=16/${entry.latitude}/${entry.longitude}`,
+                            )
+                          }
+                        >
+                          <Text style={[styles.coords, { color: t.brand }]}>Open map</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <View style={[styles.tags, styles.tTags]}>
+                        {entry.video_attached && (
+                          <View style={styles.tag}>
+                            <Ionicons name="videocam-outline" size={12} color={t.textSoft} />
+                            <Text style={styles.tagText}>Video</Text>
+                          </View>
+                        )}
+                        {entry.voice_activated && (
+                          <View style={styles.tag}>
+                            <Ionicons name="mic-outline" size={12} color={t.textSoft} />
+                            <Text style={styles.tagText}>Voice</Text>
+                          </View>
+                        )}
+                        {entry.police_station_count > 0 && (
+                          <View style={styles.tag}>
+                            <Ionicons name="business-outline" size={12} color={t.textSoft} />
+                            <Text style={styles.tagText}>
+                              {entry.police_station_count} station
+                              {entry.police_station_count === 1 ? '' : 's'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                    {(entry.sms ?? []).map((s, i) => {
+                      const colour =
+                        s.state === 'delivered' ? t.ok : s.state === 'failed' ? t.danger : t.textSoft;
+                      const label =
+                        s.state === 'delivered'
+                          ? `SMS delivered${s.delivered_at ? ` ${parseTime(s.delivered_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                          : s.state === 'failed'
+                            ? 'SMS not delivered'
+                            : 'SMS sent';
+                      return (
+                        <View key={`${entry.id}-sms-${i}`} style={[styles.smsLine, styles.tSmsLine]}>
+                          <Ionicons name="chatbubble-outline" size={12} color={colour} />
+                          <Text style={[styles.smsText, { color: colour }]}>
+                            {s.contact}: {label}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {!wide && entries.map(entry => {
             const state = delivery(entry, t);
             return (
               <View key={entry.id} style={styles.card}>
@@ -175,7 +291,7 @@ const SOSHistoryScreen: React.FC = () => {
                     s.state === 'delivered' ? t.ok : s.state === 'failed' ? t.danger : t.textSoft;
                   const label =
                     s.state === 'delivered'
-                      ? `SMS delivered${s.delivered_at ? ` ${new Date(s.delivered_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                      ? `SMS delivered${s.delivered_at ? ` ${parseTime(s.delivered_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`
                       : s.state === 'failed'
                         ? 'SMS not delivered'
                         : 'SMS sent';
@@ -287,6 +403,19 @@ StyleSheet.create({
       borderRadius: radius.sm,
     },
     tagText: { ...type.caption, color: t.textSoft },
+
+    // Table (wide web)
+    table: { ...glassSurface(t), paddingHorizontal: space.lg, paddingVertical: space.xs },
+    tHead: { borderBottomWidth: 1, borderBottomColor: t.line, paddingVertical: space.sm },
+    tHeadText: { ...type.overline, color: t.textFaint, textTransform: 'uppercase' },
+    tRowWrap: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line },
+    tRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.md, gap: space.md },
+    tWhen: { flex: 1.5, minWidth: 0 },
+    tState: { flex: 1.7, minWidth: 0, flexDirection: 'row' },
+    tWho: { flex: 1.1, minWidth: 0 },
+    tWhere: { flex: 1.3, minWidth: 0, gap: 2 },
+    tTags: { flex: 1.2, minWidth: 0, marginTop: 0 },
+    tSmsLine: { paddingLeft: 2, paddingBottom: space.sm },
 
     errorCard: {
       flexDirection: 'row',

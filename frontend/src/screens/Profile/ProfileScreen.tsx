@@ -52,7 +52,7 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -69,9 +69,16 @@ import {
   Pressable3D,
   ThemeChoice,
 } from '../../components/motion';
-import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
+import { useTabBarClearance } from '../../navigation/metrics';
+import { useIsDesktop } from '../../platform/responsive';
 import { useAuthStore } from '../../store';
 import { ProfileStackParamList } from '../../types';
+import EditProfileScreen from './EditProfileScreen';
+import EmergencyContactsScreen from './EmergencyContactsScreen';
+import SmsSafetyNetScreen from './SmsSafetyNetScreen';
+import SOSHistoryScreen from './SOSHistoryScreen';
+import SOSHotWordsScreen from './SOSHotWordsScreen';
+import { EmbeddedContext, SectionKey } from './webShared';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -94,12 +101,27 @@ type MenuItem = {
   title: string;
   hint?: string;
   onPress: () => void;
+  /** Sections that open in the right-hand pane on desktop web. */
+  section?: SectionKey;
+};
+
+// The screens the desktop pane can show. The rest (Guardian, Alerts, System
+// status) belong to other areas and still push, so those rows have no `section`.
+const SECTION_SCREENS: Record<SectionKey, React.ComponentType<any>> = {
+  EditProfile: EditProfileScreen,
+  EmergencyContacts: EmergencyContactsScreen,
+  SmsSafetyNet: SmsSafetyNetScreen,
+  SOSHistory: SOSHistoryScreen,
+  SOSHotWords: SOSHotWordsScreen,
 };
 
 const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g, type, space, radius } = useTheme();
   const { user, logout } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const clearance = useTabBarClearance();
+  const desktop = useIsDesktop();
+  const [section, setSection] = React.useState<SectionKey>('EditProfile');
 
   const dialog = useDialog();
 
@@ -142,18 +164,21 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
       icon: 'person-outline',
       title: 'Edit profile',
       hint: 'Name, phone, photo',
+      section: 'EditProfile',
       onPress: () => navigation.navigate('EditProfile'),
     },
     {
       icon: 'call-outline',
       title: 'Emergency contacts',
       hint: 'Who an SOS reaches',
+      section: 'EmergencyContacts',
       onPress: () => navigation.navigate('EmergencyContacts'),
     },
     {
       icon: 'chatbubble-ellipses-outline',
       title: 'SMS Safety Net',
       hint: 'SOS and check-ins without internet',
+      section: 'SmsSafetyNet',
       onPress: () => navigation.navigate('SmsSafetyNet'),
     },
   ];
@@ -172,12 +197,14 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
       icon: 'mic-outline',
       title: 'SOS hot words',
       hint: 'Phrases that trigger an SOS',
+      section: 'SOSHotWords',
       onPress: () => navigation.navigate('SOSHotWords'),
     },
     {
       icon: 'document-text-outline',
       title: 'SOS history',
       hint: 'Every alert you have sent',
+      section: 'SOSHistory',
       onPress: () => navigation.navigate('SOSHistory'),
     },
     {
@@ -207,11 +234,30 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
     },
   ];
 
+  if (desktop) {
+    return (
+      <Aurora intensity="ambient" style={styles.fill}>
+        <DesktopSettings
+          user={user}
+          groups={[
+            { title: 'Account', items: account },
+            { title: 'Safety', items: safety },
+          ]}
+          section={section}
+          setSection={setSection}
+          navigation={navigation}
+          onLogout={handleLogout}
+        />
+        <Dialog {...dialog.props} />
+      </Aurora>
+    );
+  }
+
   return (
     <Aurora intensity="ambient" style={styles.fill}>
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={{ paddingBottom: insets.bottom + TAB_BAR_CLEARANCE }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + clearance }}
         showsVerticalScrollIndicator={false}
       >
         {/* Header. Bleeds to the screen edges and under the status bar. */}
@@ -317,6 +363,177 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   );
 };
 
+
+/**
+ * Desktop web: a settings page. Left, who you are and the list of sections;
+ * right, the chosen section, rendered in place. Same screens the phone pushes,
+ * in "embedded" mode (see webShared.tsx).
+ */
+const DesktopSettings: React.FC<{
+  user: any;
+  groups: { title: string; items: MenuItem[] }[];
+  section: SectionKey;
+  setSection: (key: SectionKey) => void;
+  navigation: any;
+  onLogout: () => void;
+}> = ({ user, groups, section, setSection, navigation, onLogout }) => {
+  const { t, g, type, space, radius } = useTheme();
+  const Active = SECTION_SCREENS[section];
+  const activeItem = groups.flatMap(x => x.items).find(i => i.section === section);
+  const ctx = React.useMemo(
+    () => ({ embedded: true, openSection: setSection }),
+    [setSection],
+  );
+
+  return (
+    <View style={styles.deskRoot}>
+      <View style={styles.deskInner}>
+        <ScrollView
+          style={styles.deskSide}
+          contentContainerStyle={{ paddingBottom: space.xl }}
+          showsVerticalScrollIndicator={false}
+        >
+          <Grad
+            colors={g.aurora}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.deskCard, { borderRadius: radius.card }]}
+          >
+            <View style={styles.deskAvatar}>
+              {user?.avatar_url ? (
+                <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Ionicons name="person" size={28} color="#FFFFFF" />
+                </View>
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={[type.bodyStrong, { color: t.onBrand }]}>
+                {user?.name ?? 'Your profile'}
+              </Text>
+              <Text numberOfLines={1} style={[type.caption, styles.sub]}>
+                {user?.email}
+              </Text>
+              <Text numberOfLines={1} style={[type.caption, styles.sub]}>
+                {user?.phone || 'No phone number'}
+              </Text>
+            </View>
+          </Grad>
+
+          {groups.map(group => (
+            <View key={group.title} style={{ marginTop: space.lg }}>
+              <Text style={[type.overline, styles.overline, styles.deskOverline, { color: t.textFaint }]}>
+                {group.title}
+              </Text>
+              {group.items.map(item => {
+                const selected = item.section === section;
+                return (
+                  <Pressable
+                    key={item.title}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.title}
+                    accessibilityState={{ selected }}
+                    onPress={() => (item.section ? setSection(item.section) : item.onPress())}
+                    style={({ hovered, focused }: any) => [
+                      styles.deskRow,
+                      {
+                        borderRadius: radius.md,
+                        backgroundColor: selected
+                          ? t.brandSoft
+                          : hovered
+                            ? t.fillSoft
+                            : 'transparent',
+                        borderColor: focused ? t.brand : 'transparent',
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={item.icon}
+                      size={19}
+                      color={selected ? t.brand : t.textSoft}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        type.body,
+                        { flex: 1, color: selected ? t.brand : t.text, fontWeight: selected ? '600' : '400' },
+                      ]}
+                    >
+                      {item.title}
+                    </Text>
+                    {item.section ? null : (
+                      <Ionicons name="open-outline" size={15} color={t.textFaint} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+
+          <View style={{ marginTop: space.lg }}>
+            <Text style={[type.overline, styles.overline, styles.deskOverline, { color: t.textFaint }]}>
+              Appearance
+            </Text>
+            <View style={[styles.deskTheme, { borderColor: t.line, borderRadius: radius.md }]}>
+              <ThemeChoice />
+            </View>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Log out"
+            onPress={onLogout}
+            style={({ hovered }: any) => [
+              styles.deskRow,
+              {
+                marginTop: space.lg,
+                borderRadius: radius.md,
+                backgroundColor: hovered ? t.fillSoft : 'transparent',
+                borderColor: 'transparent',
+              },
+            ]}
+          >
+            <Ionicons name="log-out-outline" size={19} color={t.danger} />
+            <Text style={[type.bodyStrong, { color: t.danger }]}>Log out</Text>
+          </Pressable>
+          <Text style={[type.caption, { color: t.textFaint, marginTop: space.md, marginLeft: 12 }]}>
+            Meridian v1.0.0
+          </Text>
+        </ScrollView>
+
+        <View
+          style={[
+            styles.deskPane,
+            { borderColor: t.line, backgroundColor: t.surface, borderRadius: radius.card },
+          ]}
+        >
+          <View style={[styles.deskPaneHead, { borderBottomColor: t.line }]}>
+            <View
+              style={[styles.deskPaneIcon, { backgroundColor: t.brandSoft, borderRadius: radius.sm }]}
+            >
+              <Ionicons name={activeItem?.icon ?? 'person-outline'} size={18} color={t.brand} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text accessibilityRole="header" style={[type.heading, { color: t.text }]}>
+                {activeItem?.title}
+              </Text>
+              {activeItem?.hint ? (
+                <Text style={[type.caption, { color: t.textSoft }]}>{activeItem.hint}</Text>
+              ) : null}
+            </View>
+          </View>
+          <View style={styles.fill}>
+            <EmbeddedContext.Provider value={ctx}>
+              <Active key={section} navigation={navigation} />
+            </EmbeddedContext.Provider>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+};
+
 /**
  * One titled group of rows on a single pane.
  *
@@ -381,7 +598,46 @@ const Section: React.FC<{ index: number; title: string; items: MenuItem[] }> = (
 };
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  fill: { flex: 1, minHeight: 0 },
+  deskRoot: { flex: 1, padding: 24 },
+  deskInner: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 24,
+    width: '100%',
+    maxWidth: 1360,
+    alignSelf: 'center',
+  },
+  deskSide: { width: 300, flexGrow: 0, flexShrink: 0 },
+  deskCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
+  deskAvatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.5)',
+  },
+  deskOverline: { marginBottom: 6, marginLeft: 12 },
+  deskRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+  },
+  deskTheme: { borderWidth: StyleSheet.hairlineWidth, padding: 12 },
+  deskPane: { flex: 1, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', minWidth: 0 },
+  deskPaneHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  deskPaneIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   header: { alignItems: 'center', paddingHorizontal: 24 },
   avatarRing: {
     width: 96,

@@ -29,7 +29,6 @@ import {
   Platform,
   Linking,
 } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,6 +40,8 @@ import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
+import { useIsWide } from '../../platform/responsive';
+import { copyText, useBodyWidth, useEmbedded } from './webShared';
 import safetyNetService, {
   DEFAULT_PRICE,
   isBanglalink,
@@ -54,7 +55,10 @@ import safetyNetService, {
  * Android takes `?body=`, iOS takes `&body=`.
  */
 function openSms(shortCode: string, body: string): Promise<void> {
-  const sep = Platform.OS === 'ios' ? '&' : '?';
+  // iPhone Safari takes `&body=` as well, like iOS.
+  const iPhoneWeb =
+    Platform.OS === 'web' && typeof navigator !== 'undefined' && /iPhone|iPad/.test(navigator.userAgent);
+  const sep = Platform.OS === 'ios' || iPhoneWeb ? '&' : '?';
   return Linking.openURL(`sms:${shortCode}${sep}body=${encodeURIComponent(body)}`);
 }
 
@@ -63,6 +67,9 @@ const SmsSafetyNetScreen: React.FC = () => {
   const styles = useStyles(makeStyles);
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { embedded, openSection } = useEmbedded();
+  const wide = useIsWide();
+  const bodyWidth = useBodyWidth('form');
   const dialog = useDialog();
 
   const [net, setNet] = useState<SafetyNetStatus | null>(null);
@@ -166,15 +173,23 @@ const SmsSafetyNetScreen: React.FC = () => {
   const stopCommand = `STOP ${keyword.toLowerCase()}`;
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <Aurora intensity="ambient" />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>SMS Safety Net</Text>
-        <View style={{ width: 24 }} />
-      </View>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: embedded ? 0 : insets.top },
+        embedded && { backgroundColor: 'transparent' },
+      ]}
+    >
+      {!embedded && <Aurora intensity="ambient" />}
+      {!embedded && (
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>SMS Safety Net</Text>
+          <View style={{ width: 24 }} />
+        </View>
+      )}
 
       {net === null && !loadError ? (
         <View style={styles.centre}>
@@ -188,7 +203,7 @@ const SmsSafetyNetScreen: React.FC = () => {
           behavior="padding"
         >
           <ScrollView
-            contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}
+            contentContainerStyle={[styles.body, bodyWidth, { paddingBottom: insets.bottom + space.xxl }]}
             keyboardShouldPersistTaps="handled"
           >
             {loadError && (
@@ -241,7 +256,9 @@ const SmsSafetyNetScreen: React.FC = () => {
               {net?.available ? (
                 <TouchableOpacity
                   style={styles.contactsRow}
-                  onPress={() => navigation.navigate('EmergencyContacts')}
+                  onPress={() =>
+                    openSection ? openSection('EmergencyContacts') : navigation.navigate('EmergencyContacts')
+                  }
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={styles.strongText}>
@@ -323,6 +340,7 @@ const SmsSafetyNetScreen: React.FC = () => {
                   <Text style={styles.small}>
                     Works without internet. Send from your Banglalink SIM ending{' '}
                     {net.number_hint ?? '...'}.
+                    {wide ? ` Copy a command here, then text it to ${shortCode} from that phone.` : ''}
                   </Text>
                   <Command
                     t={t}
@@ -371,6 +389,8 @@ const SmsSafetyNetScreen: React.FC = () => {
                   value={phone}
                   onChangeText={setPhone}
                   maxLength={16}
+                  returnKeyType="send"
+                  onSubmitEditing={sendCode}
                 />
                 {formError && <Text style={styles.formError}>{formError}</Text>}
                 <TouchableOpacity style={styles.button} onPress={sendCode} disabled={busy}>
@@ -407,6 +427,8 @@ const SmsSafetyNetScreen: React.FC = () => {
                   value={code}
                   onChangeText={setCode}
                   maxLength={8}
+                  returnKeyType="done"
+                  onSubmitEditing={verify}
                   autoFocus
                 />
                 {formError && <Text style={styles.formError}>{formError}</Text>}
@@ -483,21 +505,37 @@ const Command: React.FC<{
   danger?: boolean;
 }> = ({ t, styles, shortCode, word, what, danger }) => {
   const [copied, setCopied] = useState(false);
+  const wide = useIsWide();
   const colour = danger ? t.danger : t.brand;
+  const copy = async () => {
+    await copyText(word);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   return (
     <View style={styles.command}>
       <View style={{ flex: 1 }}>
-        <Text style={styles.commandWord}>{word}</Text>
+        {/* Selectable: on a laptop the user may copy it by hand. */}
+        <Text selectable style={styles.commandWord}>{word}</Text>
         <Text style={styles.small}>{what}</Text>
       </View>
+      {wide ? (
+        // A laptop can't open an SMS app, so the command is shown to copy and
+        // send from the phone with the SIM.
+        <TouchableOpacity
+          accessibilityLabel={`Copy ${word}`}
+          onPress={copy}
+          style={[styles.textIt, { borderColor: colour }]}
+        >
+          <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={14} color={colour} />
+          <Text style={[styles.textItLabel, { color: colour }]}>{copied ? 'Copied' : 'Copy'}</Text>
+        </TouchableOpacity>
+      ) : (
+      <>
       <TouchableOpacity
         accessibilityLabel={`Copy ${word}`}
         hitSlop={8}
-        onPress={async () => {
-          await Clipboard.setStringAsync(word);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
+        onPress={copy}
         style={styles.iconButton}
       >
         <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={18} color={t.textSoft} />
@@ -510,6 +548,8 @@ const Command: React.FC<{
         <Ionicons name="chatbubble-outline" size={14} color={colour} />
         <Text style={[styles.textItLabel, { color: colour }]}>Text it</Text>
       </TouchableOpacity>
+      </>
+      )}
     </View>
   );
 };
