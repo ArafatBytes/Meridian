@@ -25,6 +25,7 @@ import Dialog from '../../components/Dialog';
 import { TAB_BAR_HEIGHT } from '../../navigation/metrics';
 import { SOSCameraModal } from '../../components/SOSCameraModal';
 import type { SosController } from './useSOS';
+import { SOSLocationSheet } from './SOSLocationSheet';
 
 /**
  * One fact about the send.
@@ -70,6 +71,16 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
 
   return (
     <>
+      {/* Web only: renders nothing unless a location question is open. */}
+      <SOSLocationSheet sos={sos} />
+      <Dialog
+        visible={sos.locationNotice !== null}
+        title="Using your last known position"
+        message={sos.locationNotice ?? ''}
+        tone="warn"
+        icon="location-outline"
+        onClose={sos.dismissLocationNotice}
+      />
       <SOSCameraModal
         visible={sos.cameraVisible}
         onClose={sos.cancel}

@@ -45,6 +45,7 @@ import React, {
 } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Accelerometer } from 'expo-sensors';
+import { capabilities, isWeb } from '../../platform';
 
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
@@ -229,7 +230,9 @@ export const GuardianProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // The single subscription. It was inside `useSOS`, which meant one per screen
   // that used SOS — see the module docstring.
   useEffect(() => {
-    if (!shakeEnabled) return;
+    // Not on web: browsers have no shake sensor worth trusting, and the Guardian
+    // screen says shake is an Android feature.
+    if (!shakeEnabled || !capabilities.shake) return;
 
     Accelerometer.setUpdateInterval(200);
     const subscription = Accelerometer.addListener(({ x, y, z }) => {
@@ -262,7 +265,7 @@ export const GuardianProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Deaf while an SOS is in flight, listening again once it is done. The
     // countdown and the camera both own the microphone; the guard waits rather
     // than fighting them for it, then resumes. See `VoiceGuardOptions.paused`.
-    paused: Boolean(countdown) || sos.cameraVisible || sos.sending,
+    paused: Boolean(countdown) || sos.cameraVisible || sos.sending || Boolean(sos.locationPrompt),
   });
 
   return (
@@ -280,6 +283,7 @@ export const GuardianProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           cancel an SOS. There is a Cancel button, it says Cancel, and that is
           the only way to stop it. */}
       <Countdown countdown={countdown} onCancel={cancelCountdown} onSendNow={sendNow} />
+      <VoiceListeningBadge />
     </SosContext.Provider>
   );
 };
@@ -331,6 +335,40 @@ const Countdown: React.FC<{
         </TouchableOpacity>
       </View>
     </Sheet>
+  );
+};
+
+/**
+ * Web only: while the voice guard listens, say so on screen with an off switch.
+ * A browser shows its own mic icon, but a safety feature that listens should
+ * never rely on the browser's indicator alone. Renders nothing on native
+ * (the phone has the system microphone indicator and the Guardian switch).
+ */
+const VoiceListeningBadge: React.FC = () => {
+  const { t } = useTheme();
+  const listening = useLiveMeters(state => state.listening);
+  const setVoiceArmed = useGuardianStore(state => state.setVoiceArmed);
+  if (!isWeb || !listening) return null;
+  return (
+    <View
+      role="status"
+      style={{
+        position: 'absolute', top: 10, right: 10, zIndex: 50, flexDirection: 'row',
+        alignItems: 'center', gap: 8, paddingVertical: 6, paddingLeft: 12, paddingRight: 6,
+        borderRadius: 999, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line,
+      }}
+    >
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.danger }} />
+      <Text style={{ ...type.caption, color: t.text, fontFamily: fontFamily.bodySemi }}>Voice SOS listening</Text>
+      <TouchableOpacity
+        onPress={() => setVoiceArmed(false)}
+        accessibilityRole="button"
+        accessibilityLabel="Turn voice SOS off"
+        style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: t.fillSoft }}
+      >
+        <Text style={{ ...type.caption, color: t.textSoft, fontFamily: fontFamily.bodySemi }}>Turn off</Text>
+      </TouchableOpacity>
+    </View>
   );
 };
 

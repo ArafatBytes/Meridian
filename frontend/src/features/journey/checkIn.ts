@@ -70,6 +70,9 @@ export const CHECK_IN_OK_LABEL = "I'm fine";
  * surprise at the worst time.
  */
 export async function registerCheckInCategory(): Promise<void> {
+  // Notification categories and lock-screen buttons are a phone feature. On the
+  // web the check-in is answered inside the app, on the journey card.
+  if (Platform.OS === 'web') return;
   try {
     await Notifications.setNotificationCategoryAsync(CHECK_IN_ACTION_CATEGORY, [
       {

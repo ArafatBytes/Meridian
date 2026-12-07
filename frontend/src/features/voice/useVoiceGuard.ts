@@ -260,8 +260,8 @@ export function useVoiceGuard({
 
   /** Can this device listen privately? Returns a user-facing reason, or null. */
   const preflight = useCallback(async (): Promise<string | null> => {
-    if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
-      return 'Voice SOS is only available on Android and iOS.';
+    if (Platform.OS !== 'android' && Platform.OS !== 'ios' && Platform.OS !== 'web') {
+      return 'Voice SOS is only available on Android, iOS and in supported browsers.';
     }
     const recognizer = getRecognizer();
     if (!recognizer) {
@@ -274,7 +274,9 @@ export function useVoiceGuard({
       return 'This phone has no speech recogniser available.';
     }
     // The refusal, not a downgrade. See the module docstring of `recognizer.ts`.
-    if (!recognizer.supportsOnDeviceRecognition()) {
+    // Web has no on-device mode: the browser's own speech service is used, only
+    // while the tab is open, and the Guardian screen says so beside the switch.
+    if (Platform.OS !== 'web' && !recognizer.supportsOnDeviceRecognition()) {
       return (
         'This phone cannot recognise speech without sending audio to a server, so ' +
         'Meridian will not listen. Use shake-to-SOS or the SOS button.'
