@@ -19,9 +19,15 @@ export const linkingConfig = {
     Main: {
       screens: {
         Home: '',
-        Map: { path: 'map', screens: { MapView: '', News: 'news', Journey: 'journey' } },
+        Map: {
+          path: 'map',
+          // A deep link to a pushed screen also puts the stack's root under it,
+          // so the back arrow has somewhere to go.
+          initialRouteName: 'MapView',
+          screens: { MapView: '', News: 'news', Journey: 'journey' } },
         Reports: {
           path: 'reports',
+          initialRouteName: 'MyReports',
           screens: {
             MyReports: '',
             AddReport: 'new',
@@ -32,6 +38,7 @@ export const linkingConfig = {
         },
         Profile: {
           path: 'profile',
+          initialRouteName: 'ProfileView',
           screens: {
             ProfileView: '',
             EditProfile: 'edit',
