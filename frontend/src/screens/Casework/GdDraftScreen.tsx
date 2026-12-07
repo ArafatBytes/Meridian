@@ -27,7 +27,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import * as Print from 'expo-print';
+import { printHtml } from '../../features/casework/printHtml';
+import { isWeb, useIsWide } from '../../platform';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Dialog from '../../components/Dialog';
@@ -67,6 +68,9 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  // Web wide: keep the text to a readable column instead of the window width.
+  const wide = useIsWide();
+  const bodyWidth = wide ? ({ width: '100%', maxWidth: 760, alignSelf: 'center' } as const) : undefined;
   const { reportId } = route.params;
 
   const [draft, setDraft] = useState<GdDraft | null>(null);
@@ -246,11 +250,11 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
     try {
-      await Print.printAsync({ html: buildGdHtml({ draft, profile }) });
+      await printHtml(buildGdHtml({ draft, profile }));
     } catch (error: any) {
       showDialog({
         title: 'Could not print',
-        message: error?.message ?? 'Printing is not available on this phone.',
+        message: error?.message ?? 'Printing is not available here.',
         tone: 'danger',
         icon: 'print-outline',
       });
@@ -326,7 +330,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
-      <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
+      <View style={[styles.header, { paddingTop: insets.top + space.sm }, bodyWidth]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconButton}>
           <Ionicons name="arrow-back" size={24} color={t.text} />
         </TouchableOpacity>
@@ -337,7 +341,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }, bodyWidth]}
         onScroll={onScroll}
         scrollEventThrottle={64}
         keyboardShouldPersistTaps="handled"
@@ -524,7 +528,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
 
                 <TouchableOpacity style={styles.primaryButton} onPress={print}>
                   <Ionicons name="print-outline" size={18} color={t.onBrand} />
-                  <Text style={styles.primaryButtonText}>Print the form</Text>
+                  <Text style={styles.primaryButtonText}>{isWeb ? 'Print or save as PDF' : 'Print the form'}</Text>
                 </TouchableOpacity>
                 <Text style={styles.cardHint}>
                   Print two copies, sign both, and hand them to the duty officer.

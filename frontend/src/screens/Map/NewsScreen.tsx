@@ -52,6 +52,8 @@ import {
 } from '../../features/risk/news';
 import { windowText } from '../../features/risk/scheduled';
 import { DEFAULT_MAP_REGION } from '../../constants';
+import { ContentWidth, useIsWide, useIsDesktop } from '../../platform';
+import { useTabBarClearance } from '../../navigation/metrics';
 
 type Tab = 'today' | 'tomorrow';
 
@@ -82,6 +84,10 @@ const NewsScreen: React.FC = () => {
   const styles = useStyles(makeStyles);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const wide = useIsWide();
+  const desktop = useIsDesktop();
+  const tabClearance = useTabBarClearance();
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const [tab, setTab] = useState<Tab>('today');
   const [entries, setEntries] = useState<NewsEntry[] | null>(null);
@@ -133,58 +139,21 @@ const NewsScreen: React.FC = () => {
     [entries],
   );
   const shown = tab === 'today' ? live : scheduled;
+  // Side-by-side layout: a selection that is not in this tab's list is no selection.
+  const selected = wide ? shown.find(e => e.key === selectedKey) ?? null : null;
 
-  return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* The ambient field, behind everything. `glassSurface` is a
-          translucent fill and needs something to be translucent over —
-          see the note in theme/surfaces.ts. */}
-      <Aurora intensity="ambient" />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>What we read</Text>
-        <View style={{ width: 24 }} />
-      </View>
-
-      {/* The pipeline's own numbers, not a summary of this list. On a day when
-          ingestion did nothing, this line is how you find that out in one glance. */}
-      <View style={styles.statusBar}>
-        <Ionicons name="pulse-outline" size={14} color={t.textSoft} />
-        <Text style={styles.statusText} numberOfLines={2}>
-          {ingestionLine(ingestion)}
-        </Text>
-      </View>
-
-      <View style={styles.tabs}>
-        {(
-          [
-            ['today', `Today · ${live.length}`],
-            ['tomorrow', `Tomorrow · ${scheduled.length}`],
-          ] as [Tab, string][]
-        ).map(([value, label]) => (
-          <TouchableOpacity
-            key={value}
-            style={[styles.tab, tab === value && styles.tabActive]}
-            onPress={() => setTab(value)}
-          >
-            <Text style={[styles.tabText, tab === value && styles.tabTextActive]}>
-              {label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {entries === null ? (
+  const list = (
+    entries === null ? (
         <View style={styles.centre}>
           <ActivityIndicator size="large" color={t.brand} />
         </View>
       ) : (
         <ScrollView
+          style={wide ? styles.listPane : undefined}
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: insets.bottom + space.xxl },
+            wide && { paddingHorizontal: 0 },
+            { paddingBottom: insets.bottom + space.xxl + tabClearance },
           ]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
@@ -228,13 +197,23 @@ const NewsScreen: React.FC = () => {
             const band = riskBand(entry.flag.severityNow);
             const linked = isWebLink(entry.url);
             const confirmed = entry.flag.status === 'confirmed';
+            const isSelected = wide && selectedKey === entry.key;
             return (
               <TouchableOpacity
                 key={entry.key}
-                style={styles.card}
-                activeOpacity={linked ? 0.7 : 1}
-                disabled={!linked}
-                onPress={() => linked && Linking.openURL(entry.url)}
+                style={[
+                  styles.card,
+                  wide && styles.cardWide,
+                  isSelected && { borderColor: t.brand, backgroundColor: t.fillSoft },
+                ]}
+                activeOpacity={wide || linked ? 0.7 : 1}
+                disabled={!wide && !linked}
+                accessibilityRole="button"
+                onPress={() => {
+                  // Wide: read it here, in the pane. Phone: straight to the article.
+                  if (wide) setSelectedKey(entry.key);
+                  else if (linked) Linking.openURL(entry.url);
+                }}
               >
                 <View style={styles.cardTop}>
                   <Text style={styles.outlet}>{outletName(entry.outletId)}</Text>
@@ -297,7 +276,73 @@ const NewsScreen: React.FC = () => {
             </Text>
           )}
         </ScrollView>
+      )
+  );
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* The ambient field, behind everything. `glassSurface` is a
+          translucent fill and needs something to be translucent over —
+          see the note in theme/surfaces.ts. */}
+      <Aurora intensity="ambient" />
+      <ContentWidth max="wide" style={wide ? styles.wideShell : undefined}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+          <Ionicons name="arrow-back" size={24} color={t.text} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>What we read</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      {/* The pipeline's own numbers, not a summary of this list. On a day when
+          ingestion did nothing, this line is how you find that out in one glance. */}
+      <View style={styles.statusBar}>
+        <Ionicons name="pulse-outline" size={14} color={t.textSoft} />
+        <Text style={styles.statusText} numberOfLines={2}>
+          {ingestionLine(ingestion)}
+        </Text>
+      </View>
+
+      <View style={styles.tabs}>
+        {(
+          [
+            ['today', `Today · ${live.length}`],
+            ['tomorrow', `Tomorrow · ${scheduled.length}`],
+          ] as [Tab, string][]
+        ).map(([value, label]) => (
+          <TouchableOpacity
+            key={value}
+            style={[styles.tab, tab === value && styles.tabActive]}
+            onPress={() => setTab(value)}
+          >
+            <Text style={[styles.tabText, tab === value && styles.tabTextActive]}>
+              {label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {wide ? (
+          <View style={styles.panes}>
+            <View style={[styles.listCol, !desktop && { width: 300 }]}>{list}</View>
+            <View style={styles.detailCol}>
+              {selected ? (
+                <NewsDetail entry={selected} />
+              ) : (
+                <View style={styles.centre}>
+                  <Ionicons name="newspaper-outline" size={40} color={t.textFaint} />
+                  <Text style={styles.emptyTitle}>Select an article</Text>
+                  <Text style={styles.emptyText}>
+                    Pick a headline on the left to see what it produced on the map.
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+      ) : (
+        list
       )}
+      </ContentWidth>
     </View>
   );
 };
@@ -340,6 +385,33 @@ StyleSheet.create({
     tabTextActive: { color: t.onBrand },
 
     centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    wideShell: { flex: 1, minHeight: 0 },
+    panes: { flex: 1, flexDirection: 'row', gap: space.xl, paddingHorizontal: space.xl, minHeight: 0 },
+    listCol: { width: 380, minHeight: 0 },
+    listPane: { flex: 1 },
+    detailCol: {
+      flex: 1,
+      minWidth: 0,
+      marginBottom: space.xl,
+      ...glassSurface(t),
+      overflow: 'hidden',
+    },
+    cardWide: { borderWidth: 1, borderColor: 'transparent' },
+    detailBody: { padding: space.xl, gap: space.lg, maxWidth: 720 },
+    detailHead: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
+    detailTitle: { ...type.title, color: t.text },
+    detailLabel: { ...type.overline, color: t.textFaint, textTransform: 'uppercase' },
+    readButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: space.sm,
+      backgroundColor: t.brand,
+      paddingHorizontal: space.lg,
+      paddingVertical: 10,
+      borderRadius: radius.md,
+    },
+    readButtonText: { ...type.label, color: t.onBrand },
     body: { paddingHorizontal: space.xl, gap: space.lg },
     counter: { ...type.caption, color: t.textSoft },
 
@@ -396,5 +468,64 @@ StyleSheet.create({
       lineHeight: 16,
     },
   });
+
+/** The selected article, in the right-hand pane on wide web screens. */
+const NewsDetail: React.FC<{ entry: NewsEntry }> = ({ entry }) => {
+  const { t } = useTheme();
+  const styles = useStyles(makeStyles);
+  const band = riskBand(entry.flag.severityNow);
+  const linked = isWebLink(entry.url);
+  const confirmed = entry.flag.status === 'confirmed';
+  return (
+    <ScrollView contentContainerStyle={styles.detailBody}>
+      <View style={styles.detailHead}>
+        <Text style={styles.outlet}>{outletName(entry.outletId)}</Text>
+        <Text style={styles.time}>{stamp(entry.publishedAt)}</Text>
+      </View>
+      <Text style={styles.detailTitle} selectable>{entry.title}</Text>
+
+      <View style={{ gap: space.xs }}>
+        <Text style={styles.detailLabel}>What it produced on the map</Text>
+        <View style={styles.outcome}>
+          <View style={[styles.dot, { backgroundColor: band.color }]} />
+          <Text style={[styles.outcomeText, { color: t.text }]} selectable>
+            {entry.flag.mobilityStatement}
+          </Text>
+        </View>
+        <Text style={styles.time}>
+          {band.label} severity · {confirmed ? 'Confirmed' : 'Unconfirmed'} by{' '}
+          {entry.flag.sourceCount} source{entry.flag.sourceCount === 1 ? '' : 's'}
+        </Text>
+      </View>
+
+      {entry.flag.validFrom && (
+        <View style={{ gap: space.xs }}>
+          <Text style={styles.detailLabel}>When</Text>
+          <Text style={styles.outcomeText}>
+            {windowText(entry.flag.validFrom, entry.flag.validTo)}
+          </Text>
+        </View>
+      )}
+
+      {entry.isSample && (
+        <View style={[styles.tag, { backgroundColor: `${t.warn}22`, alignSelf: 'flex-start' }]}>
+          <Ionicons name="flask-outline" size={12} color={t.warn} />
+          <Text style={[styles.tagText, { color: t.warn }]}>Sample data</Text>
+        </View>
+      )}
+
+      {linked && (
+        <TouchableOpacity
+          style={styles.readButton}
+          onPress={() => Linking.openURL(entry.url)}
+          accessibilityLabel="Read the article"
+        >
+          <Text style={styles.readButtonText}>Read the article</Text>
+          <Ionicons name="open-outline" size={16} color={t.onBrand} />
+        </TouchableOpacity>
+      )}
+    </ScrollView>
+  );
+};
 
 export default NewsScreen;

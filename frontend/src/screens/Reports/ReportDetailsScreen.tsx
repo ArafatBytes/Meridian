@@ -24,6 +24,7 @@ import { fontFamily, radius, space, type } from '../../theme/type';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker, MAP_PROVIDER } from '../../components/MapComponent';
 import { crimeService } from '../../services/crime.service';
+import { useIsWide, useIsDesktop } from '../../platform';
 import { reportStatusLabel } from '../../types/contracts/crime';
 
 // @ts-ignore - generated types fight `style` in this RN version
@@ -41,14 +42,32 @@ type ReportDetailsScreenRouteProp = RouteProp<
 
 interface Props {
   navigation: ReportDetailsScreenNavigationProp;
-  route: ReportDetailsScreenRouteProp;
+  route?: ReportDetailsScreenRouteProp;
+  /**
+   * Web, wide screens: the Reports list shows this screen in its right-hand
+   * pane. It then takes the id as a prop, drops the back arrow and the header
+   * (the pane has its own), and tells the list when the report is deleted.
+   */
+  reportId?: string;
+  embedded?: boolean;
+  onDeleted?: () => void;
 }
 
-const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
+const ReportDetailsScreen: React.FC<Props> = ({
+  navigation,
+  route,
+  reportId: reportIdProp,
+  embedded = false,
+  onDeleted,
+}) => {
+  const wide = useIsWide();
+  const desktop = useIsDesktop();
+  // Two columns need room: in the list+detail pane only desktop has it.
+  const twoColumns = wide && (!embedded || desktop);
   const { t, g, mode } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { reportId } = route.params;
+  const reportId = (reportIdProp ?? route?.params.reportId) as string;
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +76,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    setPhotoUrl(null);
     fetchReportDetails();
   }, [reportId]);
 
@@ -157,7 +177,8 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
               // disappearing from the list behind is the confirmation, and a
               // dialog that has to be dismissed before you can see that is a
               // step between you and the thing you asked for.
-              navigation.goBack();
+              if (embedded && onDeleted) onDeleted();
+              else navigation.goBack();
             } catch (err: any) {
               dialog.show({
                 title: 'Could not delete it',
@@ -276,55 +297,8 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   }
 
-  return (
-    <View style={styles.container}>
-      {/* The ambient field, behind everything. `glassSurface` is a
-          translucent fill and needs something to be translucent over —
-          see the note in theme/surfaces.ts. */}
-      <Aurora intensity="ambient" />
-      {/* Header */}
-      <Grad
-        colors={g.aurora}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity
-          style={styles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color={t.onBrand} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Report Details</Text>
-        <View style={styles.headerActions}>
-          {/* Withdraw before delete, and only while the report is on record. The
-              gentler action sits first because it is the one that keeps the
-              provenance of anything this report has already contributed to. */}
-          {report?.status === 'filed' && (
-            <TouchableOpacity
-              style={styles.headerButton}
-              onPress={handleWithdraw}
-              accessibilityLabel="Withdraw this report"
-            >
-              <Ionicons name="eye-off-outline" size={24} color={t.onBrand} />
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={styles.headerButton}
-            onPress={handleDelete}
-            accessibilityLabel="Delete this report"
-          >
-            <Ionicons name="trash-outline" size={24} color={t.onBrand} />
-          </TouchableOpacity>
-        </View>
-      </Grad>
-
-      <ScrollView
-        style={styles.content}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: insets.bottom + space.xl },
-        ]}
-      >
+  const leftSections = (
+    <>
         {/* Status Badge */}
         <View
           style={[
@@ -427,6 +401,11 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         )}
 
+    </>
+  );
+
+  const rightSections = (
+    <>
         {/* Date & Time Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -454,7 +433,7 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
 
         {/* Map */}
-        <View style={styles.mapContainer}>
+        <View style={[styles.mapContainer, wide && { height: 280 }]}>
           <MapView
             // Follow the app's theme, not the phone's. See `MapComponent.tsx`.
             key={mode}
@@ -516,6 +495,97 @@ const ReportDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
           <Ionicons name="chevron-forward" size={20} color={t.onBrand} />
         </TouchableOpacity>
+    </>
+  );
+
+  return (
+    <View style={[styles.container, embedded && { backgroundColor: 'transparent' }]}>
+      {/* The ambient field, behind everything. `glassSurface` is a
+          translucent fill and needs something to be translucent over —
+          see the note in theme/surfaces.ts. */}
+      {!embedded && <Aurora intensity="ambient" />}
+      {/* Header */}
+      {!embedded && (
+      <Grad
+        colors={g.aurora}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+        <TouchableOpacity
+          style={styles.headerButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="arrow-back" size={24} color={t.onBrand} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Report Details</Text>
+        <View style={styles.headerActions}>
+          {/* Withdraw before delete, and only while the report is on record. The
+              gentler action sits first because it is the one that keeps the
+              provenance of anything this report has already contributed to. */}
+          {report?.status === 'filed' && (
+            <TouchableOpacity
+              style={styles.headerButton}
+              onPress={handleWithdraw}
+              accessibilityLabel="Withdraw this report"
+            >
+              <Ionicons name="eye-off-outline" size={24} color={t.onBrand} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={handleDelete}
+            accessibilityLabel="Delete this report"
+          >
+            <Ionicons name="trash-outline" size={24} color={t.onBrand} />
+          </TouchableOpacity>
+        </View>
+      </Grad>
+      )}
+
+      {embedded && (
+        <View style={styles.paneBar}>
+          <Text style={styles.paneTitle}>Report details</Text>
+          <View style={styles.paneActions}>
+            {report?.status === 'filed' && (
+              <TouchableOpacity
+                style={styles.paneButton}
+                onPress={handleWithdraw}
+                accessibilityLabel="Withdraw this report"
+              >
+                <Ionicons name="eye-off-outline" size={18} color={t.text} />
+                {desktop && <Text style={styles.paneButtonText}>Withdraw</Text>}
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.paneButton}
+              onPress={handleDelete}
+              accessibilityLabel="Delete this report"
+            >
+              <Ionicons name="trash-outline" size={18} color={t.danger} />
+              {desktop && <Text style={[styles.paneButtonText, { color: t.danger }]}>Delete</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: insets.bottom + space.xl },
+        ]}
+      >
+        {twoColumns ? (
+          <View style={[styles.twoCol, !embedded && { width: '100%', maxWidth: 1120, alignSelf: 'center' }]}>
+            <View style={styles.colLeft}>{leftSections}</View>
+            <View style={styles.colRight}>{rightSections}</View>
+          </View>
+        ) : (
+          <>
+            {leftSections}
+            {rightSections}
+          </>
+        )}
       </ScrollView>
 
       <Dialog {...dialog.props} />
@@ -617,6 +687,30 @@ StyleSheet.create({
     content: {
       flex: 1,
     },
+    twoCol: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xl },
+    colLeft: { flex: 1.1, minWidth: 0 },
+    colRight: { flex: 1, minWidth: 0 },
+    paneBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.xl,
+      paddingVertical: space.md,
+      borderBottomWidth: StyleSheet.hairlineWidth * 2,
+      borderBottomColor: t.glassBorder,
+    },
+    paneTitle: { ...type.heading, color: t.text },
+    paneActions: { flexDirection: 'row', gap: space.sm },
+    paneButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: space.md,
+      paddingVertical: 8,
+      borderRadius: radius.sm,
+      backgroundColor: t.fillSoft,
+    },
+    paneButtonText: { ...type.label, color: t.text },
     scrollContent: {
       padding: space.xl,
     },

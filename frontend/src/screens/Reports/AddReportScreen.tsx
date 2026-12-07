@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -34,6 +34,7 @@ import { useLocationStore } from '../../store';
 import { DEFAULT_MAP_REGION } from '../../constants';
 import { crimeService, CrimeAnalysisResult } from '../../services';
 import { geoService } from '../../services/geo.service';
+import { ContentWidth, isWeb, useIsWide, useIsDesktop } from '../../platform';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -98,6 +99,14 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { currentLocation, getCurrentLocation } = useLocationStore();
+  const wide = useIsWide();
+  const desktop = useIsDesktop();
+  // Web: a laptop has no camera roll to pick from and no "take a photo" that
+  // differs from "choose a file", so the photo box opens the file chooser and
+  // accepts a dropped image. Phones on the web keep both choices (the browser's
+  // camera is offered through the same chooser).
+  const dropRef = useRef<any>(null);
+  const [dragging, setDragging] = useState(false);
 
   const [selectedCategory, setSelectedCategory] = useState('');
   const [title, setTitle] = useState('');
@@ -134,7 +143,9 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
       // Intentionally quiet: locationStore already holds the message, and the
       // map defaults to DEFAULT_MAP_REGION.
     });
-    // Request camera permissions
+    // Request camera permissions. Not on web: the browser asks when a camera is
+    // actually opened, and asking up front would pop a prompt on a laptop.
+    if (isWeb) return;
     (async () => {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
@@ -347,8 +358,11 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
   const handleTakePhoto = async () => {
     try {
-      const permissionResult =
-        await ImagePicker.requestCameraPermissionsAsync();
+      // The web has no permission step here: the browser opens the camera
+      // (phones) or a file chooser (laptops) and asks for itself.
+      const permissionResult = isWeb
+        ? { granted: true }
+        : await ImagePicker.requestCameraPermissionsAsync();
 
       if (permissionResult.granted === false) {
         dialog.show({
@@ -386,8 +400,9 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
 
   const handlePickImage = async () => {
     try {
-      const permissionResult =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const permissionResult = isWeb
+        ? { granted: true }
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (permissionResult.granted === false) {
         dialog.show({
@@ -484,7 +499,55 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
     setDescription('');
   };
 
+  // A dropped file is only an image if the browser says so. Anything else is
+  // refused with a plain message rather than sent to the analyser.
+  const useDroppedFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      dialog.show({
+        title: 'That is not a photo',
+        message: 'Drop a JPG or PNG image to attach it to this report.',
+        tone: 'warn',
+        icon: 'images-outline',
+      });
+      return;
+    }
+    const uri = URL.createObjectURL(file);
+    setCapturedImage(uri);
+    await analyzeImage(uri);
+  };
+
+  // Web drag and drop. React Native's View does not forward drag events, so
+  // they are attached to the underlying DOM node.
+  useEffect(() => {
+    const node = dropRef.current as HTMLElement | null;
+    if (!isWeb || !node || !node.addEventListener) return;
+    const over = (e: DragEvent) => {
+      e.preventDefault();
+      setDragging(true);
+    };
+    const leave = () => setDragging(false);
+    const drop = (e: DragEvent) => {
+      e.preventDefault();
+      setDragging(false);
+      void useDroppedFile(e.dataTransfer?.files?.[0]);
+    };
+    node.addEventListener('dragover', over);
+    node.addEventListener('dragleave', leave);
+    node.addEventListener('drop', drop);
+    return () => {
+      node.removeEventListener('dragover', over);
+      node.removeEventListener('dragleave', leave);
+      node.removeEventListener('drop', drop);
+    };
+  });
+
   const showImageOptions = () => {
+    // Laptop: straight to the file chooser, no menu of two identical choices.
+    if (isWeb && wide) {
+      void handlePickImage();
+      return;
+    }
     dialog.show({
       title: 'Add a photo',
       message: 'Meridian will read it and suggest a category. You can change anything it suggests.',
@@ -695,11 +758,17 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
           positioned and `pointerEvents="box-none"`, so as the first child it
           sits behind the rest without touching the layout. */}
       <Aurora intensity="ambient" />
+      <ContentWidth max="form" style={wide ? { paddingTop: space.xl } : undefined}>
       <Grad
         colors={g.aurora}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+        style={[
+          styles.header,
+          { paddingTop: insets.top + space.lg },
+          // Web wide: the header is the top of the form card, not a full-width bar.
+          wide && { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, paddingTop: space.lg },
+        ]}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
@@ -709,11 +778,16 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
         <Text style={styles.headerTitle}>Report Crime</Text>
         <View style={styles.placeholder} />
       </Grad>
+      </ContentWidth>
 
       <ScrollView
         style={styles.content}
         contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
       >
+        <ContentWidth
+          max="form"
+          style={wide ? [styles.formCard, { backgroundColor: t.glassFill, borderColor: t.glassBorder }] : undefined}
+        >
         {/* Crime Category Selection */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Crime Category *</Text>
@@ -766,26 +840,39 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                 </View>
               </View>
               <Text style={styles.aiSubtitle}>
-                Take a photo and let AI auto-detect the crime type
+                {isWeb && wide
+                  ? 'Add a photo and let AI auto-detect the crime type'
+                  : 'Take a photo and let AI auto-detect the crime type'}
               </Text>
             </View>
 
             {!capturedImage ? (
-              <TouchableOpacity
-                style={styles.cameraButton}
-                onPress={showImageOptions}
-                disabled={isAnalyzing}
-              >
-                <MaterialCommunityIcons
-                  name="camera-plus"
-                  size={40}
-                  color={t.brand}
-                />
-                <Text style={styles.cameraButtonText}>Capture Crime Scene</Text>
-                <Text style={styles.cameraButtonSubtext}>
-                  Tap to take photo or choose from library
-                </Text>
-              </TouchableOpacity>
+              <View ref={dropRef}>
+                <TouchableOpacity
+                  style={[
+                    styles.cameraButton,
+                    dragging && { backgroundColor: t.fillSoft, borderStyle: 'solid' },
+                  ]}
+                  onPress={showImageOptions}
+                  disabled={isAnalyzing}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add a photo"
+                >
+                  <MaterialCommunityIcons
+                    name={isWeb && wide ? 'image-plus' : 'camera-plus'}
+                    size={40}
+                    color={t.brand}
+                  />
+                  <Text style={styles.cameraButtonText}>
+                    {isWeb && wide ? 'Add a photo of the scene' : 'Capture Crime Scene'}
+                  </Text>
+                  <Text style={styles.cameraButtonSubtext}>
+                    {isWeb && wide
+                      ? 'Drop an image here, or click to choose a file'
+                      : 'Tap to take photo or choose from library'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               <View style={styles.imageContainer}>
                 <Image
@@ -1166,7 +1253,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
                   color={t.brand}
                 />
                 <Text style={styles.mapHintText}>
-                  Tap anywhere on the map to select location
+                  {isWeb ? 'Click' : 'Tap'} anywhere on the map to select location
                 </Text>
               </View>
             </View>
@@ -1220,6 +1307,7 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
             {isSubmitting ? 'Submitting...' : 'Submit Report'}
           </Text>
         </TouchableOpacity>
+        </ContentWidth>
       </ScrollView>
 
       <Dialog {...dialog.props} />
@@ -1250,6 +1338,14 @@ StyleSheet.create({
     },
     placeholder: {
       width: 40,
+    },
+    // Web wide: the form sits in a card under the header, centred.
+    formCard: {
+      borderWidth: 1,
+      borderTopWidth: 0,
+      borderBottomLeftRadius: radius.card,
+      borderBottomRightRadius: radius.card,
+      marginBottom: space.xl,
     },
     content: {
       flex: 1,

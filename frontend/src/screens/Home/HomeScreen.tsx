@@ -47,7 +47,10 @@ import {
   useAnimatedValue,
 } from '../../components/motion';
 import { Animated, Easing } from 'react-native';
-import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
+import { useTabBarClearance } from '../../navigation/metrics';
+import { ContentWidth, useBreakpoint } from '../../platform';
+import { Hoverable } from './Hoverable';
+import { HomeSummaries, useHomeSummary } from './HomeSummaries';
 import { useAuthStore } from '../../store';
 import { useSosController } from '../../features/guardian/GuardianProvider';
 import { useGuardianStore } from '../../features/guardian/guardianStore';
@@ -63,6 +66,10 @@ const HomeScreen: React.FC = () => {
   const { t, type, space, radius } = useTheme();
   const { user } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const tabClearance = useTabBarClearance();
+  const breakpoint = useBreakpoint();
+  const wide = breakpoint !== 'phone';
+  const summary = useHomeSummary(wide);
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const rootNavigation = useNav<NavigationProp<Record<string, object | undefined>>>();
 
@@ -75,6 +82,7 @@ const HomeScreen: React.FC = () => {
   // There is now exactly one controller, one shake listener and one voice guard,
   // all in `features/guardian/GuardianProvider`. This is a consumer.
   const sos = useSosController();
+  const startSos = () => sos.start('button');
 
   const { voiceArmed, shakeEnabled, zoneAlertsEnabled } = useGuardianStore();
   const [zones, setZones] = useState<ZoneWatchStatus | null>(null);
@@ -119,6 +127,143 @@ const HomeScreen: React.FC = () => {
 
   const firstName = user?.name?.split(' ')[0] ?? 'there';
 
+  const actions = [
+    {
+      key: 'report',
+      icon: <Ionicons name="document-text" size={26} color={t.brand} />,
+      label: 'Report crime',
+      hint: 'Add a flag',
+      onPress: () => goToTab('Reports', 'AddReport'),
+    },
+    {
+      key: 'route',
+      icon: <MaterialCommunityIcons name="map-marker-path" size={26} color={t.info} />,
+      label: 'Plan a route',
+      hint: 'Safer path',
+      onPress: () => navigation.navigate('Map'),
+    },
+    {
+      key: 'map',
+      icon: <Ionicons name="location" size={26} color={t.accent} />,
+      label: 'Live map',
+      hint: 'Risk nearby',
+      onPress: () => navigation.navigate('Map'),
+    },
+    {
+      key: 'contacts',
+      icon: <Ionicons name="people" size={26} color={t.warn} />,
+      label: 'Contacts',
+      hint: 'Who we call',
+      onPress: () => goToTab('Profile', 'EmergencyContacts'),
+    },
+  ];
+
+  const protection = (
+    <ProtectionCard
+      zones={zones}
+      zoneAlertsEnabled={zoneAlertsEnabled}
+      voiceArmed={voiceArmed}
+      shakeEnabled={shakeEnabled}
+      onPress={() => goToTab('Profile', 'Guardian')}
+      hover={wide}
+    />
+  );
+
+  // Web dashboard at tablet width and up. Phone and native fall through to the
+  // layout below, untouched.
+  if (wide) {
+    const desktop = breakpoint === 'desktop';
+    const gap = space.xl;
+    const quickActions = (
+      <View>
+        <Text style={[type.overline, styles.overline, { color: t.textFaint }]}>
+          Quick actions
+        </Text>
+        <View style={[styles.webActions, { marginTop: space.md, gap: space.md }]}>
+          {actions.map((action) => (
+            <View key={action.key} style={styles.webActionItem}>
+              <Hoverable onPress={action.onPress} accessibilityLabel={action.label}>
+                <Glass padding={space.lg} radius={radius.card} blur={false}>
+                  <View
+                    style={[
+                      styles.actionIcon,
+                      { backgroundColor: t.fillSoft, borderRadius: radius.md },
+                    ]}
+                  >
+                    {action.icon}
+                  </View>
+                  <Text style={[type.bodyStrong, { color: t.text, marginTop: space.md }]}>
+                    {action.label}
+                  </Text>
+                  <Text style={[type.caption, { color: t.textFaint, marginTop: 2 }]}>
+                    {action.hint}
+                  </Text>
+                </Glass>
+              </Hoverable>
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+    const sos = <SosButton onPress={startSos} hover />;
+    const summaries = (
+      <HomeSummaries
+        state={summary}
+        onOpenMap={() => navigation.navigate('Map')}
+        onOpenNews={() => goToTab('Map', 'News')}
+      />
+    );
+
+    return (
+      <Aurora intensity="ambient" style={styles.fill}>
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingTop: space.xl,
+              paddingHorizontal: space.xl,
+              paddingBottom: insets.bottom + tabClearance + space.xl,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={t.brand}
+              colors={[t.brand]}
+            />
+          }
+        >
+          <ContentWidth max="wide">
+            <View style={styles.headerRow}>
+              <View style={styles.headerText}>
+                <Text style={[type.small, { color: t.textSoft }]}>Welcome back</Text>
+                <Text style={[type.hero, { color: t.text }]} numberOfLines={1}>
+                  {firstName}
+                </Text>
+              </View>
+              <ThemeToggle />
+            </View>
+
+            <View style={[styles.webColumns, { marginTop: space.xl, gap }]}>
+              <View style={[styles.webCol, { gap, flex: desktop ? 1.1 : 1 }]}>
+                {sos}
+                {quickActions}
+              </View>
+              <View style={[styles.webCol, { gap }]}>
+                {protection}
+                {!desktop ? summaries : null}
+              </View>
+              {desktop ? <View style={[styles.webCol, { gap }]}>{summaries}</View> : null}
+            </View>
+          </ContentWidth>
+        </ScrollView>
+      </Aurora>
+    );
+  }
+
   return (
     <Aurora intensity="ambient" style={styles.fill}>
       <ScrollView
@@ -130,7 +275,7 @@ const HomeScreen: React.FC = () => {
             paddingHorizontal: space.lg,
             // The tab bar floats over this screen now, so the last card has to
             // be pushed clear of it. See `TAB_BAR_CLEARANCE`.
-            paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+            paddingBottom: insets.bottom + tabClearance,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -160,18 +305,12 @@ const HomeScreen: React.FC = () => {
         {/* SOS. The only warm gradient in the app, and the largest tap target on
             the screen — both deliberate. */}
         <Reveal index={1} style={{ marginTop: space.xl }}>
-          <SosButton onPress={() => sos.start('button')} />
+          <SosButton onPress={startSos} />
         </Reveal>
 
         {/* Real protection state. */}
         <Reveal index={2} style={{ marginTop: space.xl }}>
-          <ProtectionCard
-            zones={zones}
-            zoneAlertsEnabled={zoneAlertsEnabled}
-            voiceArmed={voiceArmed}
-            shakeEnabled={shakeEnabled}
-            onPress={() => goToTab('Profile', 'Guardian')}
-          />
+          {protection}
         </Reveal>
 
         <Reveal index={3} style={{ marginTop: space.xl }}>
@@ -181,38 +320,7 @@ const HomeScreen: React.FC = () => {
         </Reveal>
 
         <View style={[styles.grid, { marginTop: space.md }]}>
-          {[
-            {
-              key: 'report',
-              icon: <Ionicons name="document-text" size={26} color={t.brand} />,
-              label: 'Report crime',
-              hint: 'Add a flag',
-              onPress: () => goToTab('Reports', 'AddReport'),
-            },
-            {
-              key: 'route',
-              icon: (
-                <MaterialCommunityIcons name="map-marker-path" size={26} color={t.info} />
-              ),
-              label: 'Plan a route',
-              hint: 'Safer path',
-              onPress: () => navigation.navigate('Map'),
-            },
-            {
-              key: 'map',
-              icon: <Ionicons name="location" size={26} color={t.accent} />,
-              label: 'Live map',
-              hint: 'Risk nearby',
-              onPress: () => navigation.navigate('Map'),
-            },
-            {
-              key: 'contacts',
-              icon: <Ionicons name="people" size={26} color={t.warn} />,
-              label: 'Contacts',
-              hint: 'Who we call',
-              onPress: () => goToTab('Profile', 'EmergencyContacts'),
-            },
-          ].map((action, i) => (
+          {actions.map((action, i) => (
             // The stagger continues from the header rather than restarting, so
             // the screen reads as one entrance instead of two.
             <Reveal key={action.key} index={4 + i} style={styles.gridItem}>
@@ -269,7 +377,7 @@ const HomeScreen: React.FC = () => {
  * `pointerEvents="none"` on the ring, or it eats taps aimed at the button
  * underneath it — the ring is larger than its parent at full scale.
  */
-const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
+const SosButton: React.FC<{ onPress: () => void; hover?: boolean }> = ({ onPress, hover }) => {
   const { g, type, space, radius, t } = useTheme();
   const ping = useAnimatedValue(0);
 
@@ -286,8 +394,18 @@ const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
     return () => loop.stop();
   }, [ping]);
 
-  return (
-    <Pressable3D onPress={onPress} tilt={3} accessibilityLabel="Send an SOS">
+  const wrap = (children: React.ReactNode) =>
+    hover ? (
+      <Hoverable onPress={onPress} accessibilityLabel="Send an SOS">
+        {children}
+      </Hoverable>
+    ) : (
+      <Pressable3D onPress={onPress} tilt={3} accessibilityLabel="Send an SOS">
+        {children}
+      </Pressable3D>
+    );
+
+  return wrap(
       <View>
         <Animated.View
           pointerEvents="none"
@@ -332,8 +450,7 @@ const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
             </Text>
           </View>
         </Grad>
-      </View>
-    </Pressable3D>
+      </View>,
   );
 };
 
@@ -357,7 +474,8 @@ const ProtectionCard: React.FC<{
   voiceArmed: boolean;
   shakeEnabled: boolean;
   onPress: () => void;
-}> = ({ zones, zoneAlertsEnabled, voiceArmed, shakeEnabled, onPress }) => {
+  hover?: boolean;
+}> = ({ zones, zoneAlertsEnabled, voiceArmed, shakeEnabled, onPress, hover }) => {
   const { t, type, space, radius } = useTheme();
 
   const monitoring = Boolean(zones?.monitoring);
@@ -400,8 +518,18 @@ const ProtectionCard: React.FC<{
 
   const active = rows.filter((row) => row.on).length;
 
-  return (
-    <Pressable3D onPress={onPress} accessibilityLabel="Open Guardian settings">
+  const wrap = (children: React.ReactNode) =>
+    hover ? (
+      <Hoverable onPress={onPress} accessibilityLabel="Open Guardian settings">
+        {children}
+      </Hoverable>
+    ) : (
+      <Pressable3D onPress={onPress} accessibilityLabel="Open Guardian settings">
+        {children}
+      </Pressable3D>
+    );
+
+  return wrap(
       <Glass padding={space.lg} radius={radius.card} elevated>
         <View style={styles.cardHead}>
           <View style={styles.headerText}>
@@ -468,8 +596,7 @@ const ProtectionCard: React.FC<{
           <Text style={[type.label, { color: t.brand }]}>Open Guardian</Text>
           <Ionicons name="chevron-forward" size={14} color={t.brand} />
         </View>
-      </Glass>
-    </Pressable3D>
+      </Glass>,
   );
 };
 
@@ -481,6 +608,10 @@ const styles = StyleSheet.create({
   overline: { textTransform: 'uppercase' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   gridItem: { width: '48%', marginBottom: 12 },
+  webColumns: { flexDirection: 'row', alignItems: 'flex-start' },
+  webCol: { flex: 1, minWidth: 0 },
+  webActions: { flexDirection: 'row', flexWrap: 'wrap' },
+  webActionItem: { flexBasis: '45%', flexGrow: 1 },
   actionIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 
   sos: { flexDirection: 'row', alignItems: 'center' },

@@ -5,6 +5,8 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
+  TextInput,
+  Pressable,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
@@ -20,7 +22,9 @@ import { glassSurface, lift } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
+import { useTabBarClearance } from '../../navigation/metrics';
+import { ContentWidth, useIsWide, useIsDesktop } from '../../platform';
+import ReportDetailsScreen from './ReportDetailsScreen';
 import { supabase } from '../../lib/supabase';
 import { crimeService } from '../../services/crime.service';
 import { reportStatusLabel } from '../../types/contracts/crime';
@@ -51,6 +55,13 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const wide = useIsWide();
+  const desktop = useIsDesktop();
+  const tabClearance = useTabBarClearance();
+  // Wide web only: the report open in the right-hand pane, and the list filters.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -160,11 +171,37 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const renderReport = ({ item }: { item: Report }) => (
-    <TouchableOpacity
-      style={styles.reportCard}
+  const categories = Array.from(new Set(reports.map(r => r.category))).sort();
+  const needle = query.trim().toLowerCase();
+  const shown = !wide
+    ? reports
+    : reports.filter(
+        r =>
+          (categoryFilter === 'all' || r.category === categoryFilter) &&
+          (!needle ||
+            `${r.title} ${r.location_name ?? ''} ${r.category}`.toLowerCase().includes(needle)),
+      );
+
+  const renderReport = ({ item }: { item: Report }) => {
+    const Card: any = wide ? Pressable : TouchableOpacity;
+    const selected = wide && item.id === selectedId;
+    return (
+    <Card
+      accessibilityRole="button"
+      style={
+        wide
+          ? ({ hovered }: any) => [
+              styles.reportCard,
+              { borderWidth: 1, borderColor: 'transparent' },
+              hovered && { backgroundColor: t.fillSoft },
+              selected && { borderColor: t.brand, backgroundColor: t.fillSoft },
+            ]
+          : styles.reportCard
+      }
       onPress={() =>
-        navigation.navigate('ReportDetails', { reportId: item.id })
+        wide
+          ? setSelectedId(item.id)
+          : navigation.navigate('ReportDetails', { reportId: item.id })
       }
     >
       <View style={styles.reportHeader}>
@@ -199,8 +236,154 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
         <Ionicons name="time-outline" size={14} color={t.textSoft} />
         {' ' + formatDateTime(item.incident_date_time)}
       </Text>
-    </TouchableOpacity>
-  );
+    </Card>
+    );
+  };
+
+  // A deleted or filtered-out report must not stay open in the pane.
+  const selectedReport = shown.find(r => r.id === selectedId) ?? null;
+
+  if (wide) {
+    return (
+      <View style={styles.container}>
+        <Aurora intensity="ambient" />
+        <ContentWidth max="wide" style={styles.wideShell}>
+          <View style={styles.wideHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={[type.hero, { color: t.text }]}>My Reports</Text>
+              <Text style={[type.small, { color: t.textSoft }]}>
+                {reports.length === 0
+                  ? 'Nothing filed yet'
+                  : `${reports.length} report${reports.length === 1 ? '' : 's'} on record`}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('AddReport')}
+              style={({ hovered }: any) => [
+                styles.wideAdd,
+                { backgroundColor: t.brand, opacity: hovered ? 0.88 : 1 },
+              ]}
+            >
+              <Ionicons name="add" size={20} color={t.onBrand} />
+              <Text style={[type.label, { color: t.onBrand }]}>Report a crime</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.panes}>
+            <View style={[styles.listCol, !desktop && { width: 300 }]}>
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={16} color={t.textSoft} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search title or place"
+                  placeholderTextColor={t.textFaint}
+                  accessibilityLabel="Search reports"
+                  style={styles.searchInput}
+                />
+                {query ? (
+                  <TouchableOpacity onPress={() => setQuery('')} accessibilityLabel="Clear search">
+                    <Ionicons name="close-circle" size={16} color={t.textSoft} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              {categories.length > 1 && (
+                <View style={styles.chips}>
+                  {['all', ...categories].map(c => (
+                    <Pressable
+                      key={c}
+                      accessibilityRole="button"
+                      onPress={() => setCategoryFilter(c)}
+                      style={({ hovered }: any) => [
+                        styles.chip,
+                        categoryFilter === c
+                          ? { backgroundColor: t.brand }
+                          : hovered && { backgroundColor: t.fillStrong },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          type.caption,
+                          { color: categoryFilter === c ? t.onBrand : t.textSoft },
+                          { textTransform: 'capitalize' },
+                        ]}
+                      >
+                        {c}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              {loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color={t.brand} />
+                </View>
+              ) : (
+                <FlatList
+                  data={shown}
+                  renderItem={renderReport}
+                  keyExtractor={item => item.id}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ paddingBottom: tabClearance + space.xl }}
+                  refreshControl={
+                    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+                  }
+                  ListEmptyComponent={
+                    <View style={styles.emptyContainer}>
+                      <MaterialCommunityIcons
+                        name="file-document-alert-outline"
+                        size={48}
+                        color={t.textFaint}
+                      />
+                      <Text style={styles.emptyText}>
+                        {error
+                          ? error
+                          : reports.length
+                            ? 'No report matches'
+                            : 'No reports yet'}
+                      </Text>
+                      <Text style={styles.emptySubtext}>
+                        {reports.length && !error
+                          ? 'Try a different search or category.'
+                          : 'Select "Report a crime" to add one.'}
+                      </Text>
+                    </View>
+                  }
+                />
+              )}
+            </View>
+
+            <View style={styles.detailCol}>
+              {selectedReport ? (
+                <ReportDetailsScreen
+                  navigation={navigation as any}
+                  reportId={selectedReport.id}
+                  embedded
+                  onDeleted={() => {
+                    setSelectedId(null);
+                    fetchReports();
+                  }}
+                />
+              ) : (
+                <View style={styles.paneEmpty}>
+                  <MaterialCommunityIcons
+                    name="text-box-search-outline"
+                    size={48}
+                    color={t.textFaint}
+                  />
+                  <Text style={styles.emptyText}>Select a report</Text>
+                  <Text style={styles.emptySubtext}>
+                    Its details, photo and location show up here.
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </ContentWidth>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -234,7 +417,7 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
           keyExtractor={item => item.id}
           contentContainerStyle={[
             styles.list,
-            { paddingBottom: insets.bottom + TAB_BAR_CLEARANCE },
+            { paddingBottom: insets.bottom + tabClearance },
           ]}
           refreshControl={
             <RefreshControl
@@ -272,6 +455,48 @@ StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: t.bg,
+    },
+    wideShell: { flex: 1, minHeight: 0, paddingTop: space.xl },
+    wideHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: space.xl,
+      paddingBottom: space.lg,
+    },
+    wideAdd: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xs,
+      paddingHorizontal: space.lg,
+      paddingVertical: 10,
+      borderRadius: radius.md,
+    },
+    panes: { flex: 1, flexDirection: 'row', gap: space.xl, paddingHorizontal: space.xl, minHeight: 0 },
+    listCol: { width: 380, minHeight: 0 },
+    detailCol: {
+      flex: 1,
+      minWidth: 0,
+      marginBottom: space.xl,
+      ...glassSurface(t),
+      overflow: 'hidden',
+    },
+    paneEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      ...glassSurface(t),
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      marginBottom: space.md,
+    },
+    searchInput: { flex: 1, ...type.body, color: t.text, paddingVertical: 10, outlineStyle: 'none' } as any,
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginBottom: space.md },
+    chip: {
+      paddingHorizontal: space.md,
+      paddingVertical: 5,
+      borderRadius: radius.pill,
+      backgroundColor: t.fillSoft,
     },
     header: {
       flexDirection: 'row',
