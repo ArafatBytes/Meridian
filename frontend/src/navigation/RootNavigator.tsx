@@ -7,7 +7,7 @@ import { useAuthStore } from '../store';
 // Import screens (we'll create these next)
 import SplashScreen from '../screens/Splash/SplashScreen';
 import AuthNavigator from './AuthNavigator';
-import MainNavigator from './MainNavigator';
+import { MainNavigator } from './lazyMain';
 import { linking, takePendingState } from './linking';
 import { titleForRoute } from '../platform/web/titles';
 

@@ -11,7 +11,7 @@ import { SIDEBAR_WIDTH, useBreakpoint } from '../platform/responsive';
 
 // Import screens and navigators
 import HomeScreen from '../screens/Home/HomeScreen';
-import MapNavigator from './MapNavigator';
+import { MapNavigator } from './lazyMap';
 import ReportsNavigator from './ReportsNavigator';
 import ProfileNavigator from './ProfileNavigator';
 

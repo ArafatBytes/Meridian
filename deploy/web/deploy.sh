@@ -22,6 +22,8 @@ rm -rf "$OUT"
 ( cd "$ROOT/frontend" && EXPO_PUBLIC_API_BASE_URL="${EXPO_PUBLIC_API_BASE_URL:-https://meridian-backend.duckdns.org/api/v1}" \
     npx expo export -p web --output-dir dist-web )
 
+( cd "$ROOT/frontend" && node scripts/web/postexport.mjs dist-web )   # .br/.gz copies for Caddy
+
 test -f "$OUT/index.html" || { echo "build produced no index.html" >&2; exit 1; }
 
 echo "Uploading to $HOST:/opt/meridian/web/releases/$RELEASE"

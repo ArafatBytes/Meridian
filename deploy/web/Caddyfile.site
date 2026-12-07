@@ -3,6 +3,11 @@
 #   cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-before-meridian-web
 #   cat Caddyfile.site >> /etc/caddy/Caddyfile   (with {$WEB_DOMAIN} replaced)
 #   caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+# Full procedure: docs/web/DEPLOY.md
+#
+# Env vars read by Caddy (systemd unit / Environment=):
+#   WEB_DOMAIN   the site name, e.g. meridian-web.duckdns.org
+#   API_ORIGIN   optional, the backend origin the app may call (CSP connect-src/img-src)
 {$WEB_DOMAIN} {
 	encode zstd gzip
 	root * /opt/meridian/web/current
@@ -11,19 +16,31 @@
 	@immutable path /_expo/static/* /assets/*
 	header @immutable Cache-Control "public, max-age=31536000, immutable"
 
-	# The page, manifest and service worker must always be revalidated, or a
-	# deploy never reaches people who already opened the app.
-	@fresh path / /index.html /manifest.webmanifest /sw.js /service-worker.js
+	# Everything else (the page for every deep link, manifest, service worker,
+	# icons) is revalidated, or a deploy never reaches people who already opened
+	# the app. Without this, /map etc. get no Cache-Control and browsers cache
+	# them heuristically.
+	@fresh not path /_expo/static/* /assets/*
 	header @fresh Cache-Control "no-cache"
 
 	header {
 		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
 		Permissions-Policy "geolocation=(self), camera=(self), microphone=(self)"
 		Strict-Transport-Security "max-age=31536000"
+		# Tested against the production build (login, Home, Map tiles, Reports,
+		# Profile, service worker, print frame, blob video): no violations.
+		#   style 'unsafe-inline': react-native-web and Leaflet write inline styles.
+		#   img: OSM tiles, Supabase storage (avatars), blob:/data: (camera, previews).
+		#   connect: Supabase REST/auth/realtime, the backend API, blob: (SOS video read-back).
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.supabase.co {$API_ORIGIN:https://meridian-backend.duckdns.org}; font-src 'self' data:; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co {$API_ORIGIN:https://meridian-backend.duckdns.org}; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
 	# Single-page app: any path that isn't a file gets index.html.
 	try_files {path} /index.html
-	file_server
+	# postexport.mjs writes .br/.gz next to each text asset; serve those as is.
+	file_server {
+		precompressed br gzip
+	}
 }
