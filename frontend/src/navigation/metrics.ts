@@ -34,7 +34,20 @@
  * Only needed by a screen at the **root** of a tab. The bar slides out of the
  * way on a pushed screen (see `TabBar`), so adding this there is dead space.
  */
+import { useIsWide } from '../platform/responsive';
+
 export const TAB_BAR_CLEARANCE = 92;
 
 /** The bar's own height, which `TabBar` uses to animate itself off-screen. */
 export const TAB_BAR_HEIGHT = 64;
+
+/**
+ * Bottom space a tab-root screen reserves for the floating tab bar.
+ *
+ * `TAB_BAR_CLEARANCE` on phones (and always on native). 0 on the web at tablet
+ * width and up, where the sidebar replaces the bottom bar. Imports only the
+ * platform layer, so this stays a leaf module.
+ */
+export function useTabBarClearance(): number {
+  return useIsWide() ? 0 : TAB_BAR_CLEARANCE;
+}
