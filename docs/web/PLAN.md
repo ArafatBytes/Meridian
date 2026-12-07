@@ -1,7 +1,8 @@
 # Meridian for the web: phase plan
 
 Branch: `web` (cut from `feature/applink-sms-safety-net` at `bcc6159`).
-Status: plan only. Nothing built yet.
+Status: Phases 0–8 built and tested on this branch (8 Dec 2026). Phase 9 (deploy)
+is ready but not run: see [DEPLOY.md](DEPLOY.md) and "Where it stands" at the end.
 
 ## Goal
 
@@ -232,3 +233,29 @@ Phase 1 is done.
 - **Browser permissions:** users who deny location make SOS weaker. The SOS flow
   needs a good answer for that, not an error.
 - **Web push** adds a new backend channel to run and monitor.
+
+---
+
+## Where it stands (8 Dec 2026)
+
+**Done:** every phase up to deploy. Web app with sidebar shell, URLs and deep
+links, Leaflet map with routes and live navigation, Home dashboard, Reports and
+News list + detail, Profile as a settings page, SOS with browser location /
+video / voice, Guardian with in-tab zone checks, web push (backend + browser),
+installable PWA with offline launch, code splitting, CSP. Android checked on a
+Pixel 7 Pro: unchanged. 595 frontend tests, backend suite green.
+
+**Not verifiable without a real deployment:** real push delivery, real speech
+recognition, the print dialog, Safari against the live API.
+
+**To go live (needs the owner):**
+1. A domain for the web app (e.g. a DuckDNS name pointing at the server).
+2. Server changes per DEPLOY.md: Caddy site, `ALLOWED_ORIGINS`, `WEB_PUSH_*`
+   keys, rebuild the API image (pywebpush), apply
+   `20261207120000__web_push_subscriptions.sql`, Supabase redirect URLs.
+3. `WEB_DOMAIN=... ./deploy/web/deploy.sh`.
+
+**Known follow-ups:** first load on slow 3G is ~6 s (woff2 font subsets and a
+smaller shared bundle would help); OSM's public tiles are fine for light use
+but a tile provider is needed at scale (`EXPO_PUBLIC_MAP_TILES_*`); zone alerts
+for a closed tab would need server-side web push by location.
