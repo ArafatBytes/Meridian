@@ -8,6 +8,9 @@ Notification endpoints. B6a / S16.
     POST   /api/v1/notifications/test           prove delivery works
     GET    /api/v1/notifications/history        what was sent, and what was refused
     GET    /api/v1/notifications/config         is push even switched on
+    GET    /api/v1/notifications/web-push/key   the VAPID public key (no sign-in)
+    POST   /api/v1/notifications/web-push       register this browser (web app)
+    DELETE /api/v1/notifications/web-push       forget it (sign-out)
 
 Every route is scoped to the caller's `user_id` from the bearer token, never to a
 value in the request body. That is the reason these tables are backend-only
@@ -30,8 +33,8 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.alerts.expo import default_transport
@@ -46,6 +49,12 @@ from app.alerts.service import (
     save_preferences,
     send_test_alert,
 )
+from app.alerts.web_subscriptions import (
+    count_web_subscriptions,
+    delete_web_subscription,
+    register_web_subscription,
+)
+from app.alerts.webpush import is_push_service_url
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user
@@ -94,6 +103,37 @@ class DeviceRegistration(BaseModel):
 
 class DeviceRemoval(BaseModel):
     expo_push_token: str = Field(min_length=10, max_length=255)
+
+
+class WebPushKeys(BaseModel):
+    p256dh: str = Field(min_length=10, max_length=255)
+    auth: str = Field(min_length=10, max_length=255)
+
+
+class WebPushRegistration(BaseModel):
+    """
+    `PushSubscription.toJSON()` from the browser, plus an optional position.
+
+    The endpoint is checked against the known browser push services: the server
+    later POSTs to it, so an arbitrary URL would let a user aim the server at
+    anything (see `alerts/webpush.py`).
+    """
+
+    endpoint: str = Field(min_length=10, max_length=2048)
+    keys: WebPushKeys
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+
+    @field_validator("endpoint")
+    @classmethod
+    def _known_push_service(cls, value: str) -> str:
+        if not is_push_service_url(value):
+            raise ValueError("endpoint is not a supported browser push service")
+        return value
+
+
+class WebPushRemoval(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=2048)
 
 
 class PreferencesPayload(BaseModel):
@@ -204,6 +244,66 @@ async def remove_device(
     """
     removed = await delete_device(
         db, user_id=_caller(user), expo_push_token=removal.expo_push_token
+    )
+    return {"removed": removed}
+
+
+# ---------------------------------------------------------------------------
+# Web push (browsers)
+# ---------------------------------------------------------------------------
+
+@router.get("/web-push/key", status_code=status.HTTP_200_OK)
+async def get_web_push_key() -> dict[str, Any]:
+    """
+    The VAPID public key a browser subscribes with, or `enabled: false`.
+
+    Public on purpose: the key is public by design (it ships to every browser) and
+    the app needs it before it can ask for permission. Served by the API rather
+    than baked into the web bundle so rotating keys is a server change only.
+    """
+    enabled = settings.WEB_PUSH_ENABLED
+    return {
+        "enabled": enabled,
+        "public_key": settings.WEB_PUSH_VAPID_PUBLIC_KEY.strip() if enabled else None,
+    }
+
+
+@router.post("/web-push", status_code=status.HTTP_200_OK)
+async def post_web_push(
+    registration: WebPushRegistration,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[dict[str, Any], Depends(get_current_user)],
+) -> dict[str, Any]:
+    """Register or refresh this browser. Idempotent, like `POST /devices`."""
+    if not settings.WEB_PUSH_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Web push is not switched on for this server.",
+        )
+    subscription_id = await register_web_subscription(
+        db,
+        user_id=_caller(user),
+        endpoint=registration.endpoint,
+        p256dh=registration.keys.p256dh,
+        auth=registration.keys.auth,
+        user_agent=request.headers.get("user-agent"),
+        lat=registration.lat,
+        lon=registration.lon,
+        now=datetime.now(UTC),
+    )
+    return {"subscription_id": str(subscription_id), "web_push_enabled": True}
+
+
+@router.delete("/web-push", status_code=status.HTTP_200_OK)
+async def remove_web_push(
+    removal: WebPushRemoval,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[dict[str, Any], Depends(get_current_user)],
+) -> dict[str, bool]:
+    """Stop sending to this browser. Never 404s, for the reason `DELETE /devices` gives."""
+    removed = await delete_web_subscription(
+        db, user_id=_caller(user), endpoint=removal.endpoint
     )
     return {"removed": removed}
 
@@ -333,5 +433,7 @@ async def get_config(
         "alert_radius_m": settings.ALERT_RADIUS_M,
         "location_max_age_hours": DEVICE_LOCATION_MAX_AGE.total_seconds() / 3600,
         "devices": await count_devices(db, user_id=caller),
+        "web_push_enabled": settings.WEB_PUSH_ENABLED,
+        "web_subscriptions": await count_web_subscriptions(db, user_id=caller),
         "last_rejection": rejected[0]["error"] if rejected else None,
     }

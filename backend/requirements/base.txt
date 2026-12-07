@@ -60,6 +60,7 @@ boto3
 python-magic
 twilio                     # declared in config; the SMS path is Track B (B20)
 firebase-admin             # push notifications are Track B (B6a)
+pywebpush                  # web push to browsers (VAPID); app/alerts/webpush.py
 
 # ---- validation --------------------------------------------------------------
 email-validator            # required by pydantic EmailStr in schemas/{auth,user}.py

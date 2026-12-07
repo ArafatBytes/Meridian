@@ -284,6 +284,19 @@ PURGES: Final[tuple[Retention, ...]] = (
         why="A setting, not an event. Lives with the account.",
     ),
     Retention(
+        table="web_push_subscriptions",
+        holds="Browser push subscriptions (endpoint and keys) and last known coarse location.",
+        disposal=Disposal.KEEP,
+        why=(
+            "Same reasoning as `push_devices`: a dead subscription is deleted the moment "
+            "the push service answers 404 or 410 (`alerts/webpush.py`), and **sign-out "
+            "hard-deletes the row** -- a user-initiated erasure rather than a window, "
+            "because the row holds a delivery address. "
+            "⚠️ It carries `last_location_at`, so if subscription rows are ever retained "
+            "after they die this becomes a location table and needs a window."
+        ),
+    ),
+    Retention(
         table="notification_preferences",
         holds="Alert settings: categories, minimum severity, quiet hours.",
         disposal=Disposal.KEEP,

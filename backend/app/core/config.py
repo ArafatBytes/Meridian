@@ -386,6 +386,25 @@ class Settings(BaseSettings):
     # notifications" switched on, which is off by default. Harmless when empty.
     EXPO_ACCESS_TOKEN: str = ""
 
+    # Web push (browsers), the second channel next to Expo. All three must be set
+    # or the channel is off: an empty value is "web push disabled", not an error,
+    # so the API starts unchanged on a server that has not been given keys yet.
+    # Generate a keypair once with `vapid --gen` (comes with pywebpush) and keep
+    # the private key out of git. The public key is served to browsers by
+    # GET /notifications/web-push/key, so the app bundle needs no copy of it.
+    WEB_PUSH_VAPID_PUBLIC_KEY: str = ""
+    WEB_PUSH_VAPID_PRIVATE_KEY: str = ""
+    # A contact for the push services, `mailto:you@example.com` or an https URL.
+    WEB_PUSH_SUBJECT: str = ""
+
+    @property
+    def WEB_PUSH_ENABLED(self) -> bool:
+        return bool(
+            self.WEB_PUSH_VAPID_PUBLIC_KEY.strip()
+            and self.WEB_PUSH_VAPID_PRIVATE_KEY.strip()
+            and self.WEB_PUSH_SUBJECT.strip()
+        )
+
     # The cap S16 asks for by name: "a documented rate cap per user per hour,
     # from day one, with a test". The test is
     # tests/invariants/test_alert_fatigue.py.

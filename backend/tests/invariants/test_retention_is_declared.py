@@ -329,6 +329,15 @@ _USER_INITIATED_DELETES: Final = {
         "contacted. sent_alerts.device_id is ON DELETE SET NULL, so the "
         "de-duplication history survives the erasure."
     ),
+    "app/alerts/web_subscriptions.py": (
+        "delete_web_subscription, on sign-out: the browser counterpart of "
+        "delete_device, for the same reason (the row is a delivery address)."
+    ),
+    "app/alerts/webpush.py": (
+        "drop_gone_subscriptions: the push service answered 404/410, meaning the "
+        "browser revoked or rotated the subscription. Driven by that answer, "
+        "not by a clock, and the row is useless afterwards."
+    ),
 }
 
 

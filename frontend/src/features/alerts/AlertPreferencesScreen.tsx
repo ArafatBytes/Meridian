@@ -37,6 +37,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import NotificationService from '../../services/notification.service';
 import { requestBackgroundDelivery } from './background';
+import WebPushCard from './WebPushCard';
+import { ContentWidth, isWeb } from '../../platform';
 import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -243,7 +245,9 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
     );
   }
 
-  const problem = diagnosis ? blockingPushProblem(diagnosis) : null;
+  // On web the Expo-flavoured problems (EAS project, physical device) don't apply;
+  // `WebPushCard` below carries the browser's own status, so no banner here.
+  const problem = diagnosis && !isWeb ? blockingPushProblem(diagnosis) : null;
   const quietOn = prefs?.quiet_hours_start !== null && prefs?.quiet_hours_start !== undefined;
 
   return (
@@ -266,6 +270,10 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={{ paddingBottom: insets.bottom + space.huge }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}
       >
+        {/* Form width, centred, on wide web screens; a plain View on phones. */}
+        <ContentWidth max="form">
+        {isWeb ? <WebPushCard diagnosis={diagnosis} onChanged={load} /> : null}
+
         {/* The blocking problem, if any, before anything else — toggling
             preferences is pointless while push cannot be delivered at all. */}
         {problem ? (
@@ -433,6 +441,7 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           ))
         )}
+        </ContentWidth>
       </ScrollView>
 
       <Dialog {...dialogProps} />

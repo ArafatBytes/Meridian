@@ -80,7 +80,8 @@ from typing import Any, Final
 
 from sqlalchemy import text
 
-from app.alerts.expo import HttpPushTransport, PushTransport, default_transport
+from app.alerts.expo import PushTransport, default_transport
+from app.alerts.web_subscriptions import web_tokens_for_user
 from app.applink import service as applink_service
 from app.contracts.agents import AgentContext, AgentResult, AgentStatus, BaseAgent
 from app.journeys.checkin import compose_check_in
@@ -671,8 +672,9 @@ class JourneyWatchAgent(BaseAgent):
                 metrics=metrics,
             )
         finally:
-            if isinstance(transport, HttpPushTransport):
-                await transport.aclose()
+            close = getattr(transport, "aclose", None)
+            if close is not None:
+                await close()
 
         # `partial` when a push was rejected: the sweep did its job and a dead
         # token or an Expo outage is not its failure. Same reading as
@@ -714,7 +716,10 @@ class JourneyWatchAgent(BaseAgent):
         escalated is precisely the absence of an answer, and a person with no
         push token is the person least likely to give one.
         """
-        tokens = (await ctx.db.execute(_DEVICES, {"user_id": user_id})).scalars().all()
+        tokens = [
+            *(await ctx.db.execute(_DEVICES, {"user_id": user_id})).scalars().all(),
+            *await web_tokens_for_user(ctx.db, user_id),
+        ]
         if not tokens:
             logger.info("journey %s is due a second ask but has no device", journey_id)
             return None
@@ -893,7 +898,10 @@ class JourneyWatchAgent(BaseAgent):
         """
         assert ctx.db is not None  # guarded by the caller
 
-        tokens = (await ctx.db.execute(_DEVICES, {"user_id": user_id})).scalars().all()
+        tokens = [
+            *(await ctx.db.execute(_DEVICES, {"user_id": user_id})).scalars().all(),
+            *await web_tokens_for_user(ctx.db, user_id),
+        ]
 
         await ctx.db.execute(_MARK_SENT, {"journey_id": journey_id, "now": ctx.now})
 

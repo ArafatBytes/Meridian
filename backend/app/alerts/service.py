@@ -52,6 +52,8 @@ from app.alerts.policy import (
     AlertPreferences,
     plan_for_device,
 )
+from app.alerts.web_subscriptions import located_web_devices, web_tokens_for_user
+from app.alerts.webpush import is_web_token
 from app.contracts.risk import RiskFlag
 from app.contracts.surface import RiskSurface
 from app.core.config import settings
@@ -100,8 +102,11 @@ is the case this guards.
 class DeviceRow:
     """One row of `push_devices`, as the dispatcher needs it."""
 
-    id: UUID
+    # None for a browser subscription: `sent_alerts.device_id` references
+    # `push_devices`, so a web row has no id to put there.
+    id: UUID | None
     user_id: UUID
+    # A web push token for a browser (see `webpush.py`), whatever the name says.
     expo_push_token: str
     lat: float
     lon: float
@@ -284,7 +289,7 @@ async def _active_devices(db: AsyncSession, *, now: datetime) -> list[DeviceRow]
         ),
         {"cutoff": now - DEVICE_LOCATION_MAX_AGE},
     )
-    return [
+    devices = [
         DeviceRow(
             id=row.id,
             user_id=row.user_id,
@@ -295,6 +300,21 @@ async def _active_devices(db: AsyncSession, *, now: datetime) -> list[DeviceRow]
         )
         for row in result
     ]
+    # Browsers that reported a position recently. Empty while web push is off.
+    for user_id, token, lat, lon, located_at in await located_web_devices(
+        db, cutoff=now - DEVICE_LOCATION_MAX_AGE
+    ):
+        devices.append(
+            DeviceRow(
+                id=None,
+                user_id=user_id,
+                expo_push_token=token,
+                lat=lat,
+                lon=lon,
+                last_location_at=located_at,
+            )
+        )
+    return devices
 
 
 # ---------------------------------------------------------------------------
@@ -726,7 +746,10 @@ async def send_test_alert(
         )
     ).all()
 
-    if not devices:
+    web_tokens = await web_tokens_for_user(db, user_id)
+    device_count = len(devices) + len(web_tokens)
+
+    if not device_count:
         return {
             "sent": 0,
             "devices": 0,
@@ -743,7 +766,7 @@ async def send_test_alert(
     if used >= cap:
         return {
             "sent": 0,
-            "devices": len(devices),
+            "devices": device_count,
             "detail": (
                 f"Rate cap reached: {used} of {cap} alerts in the last hour. This is the "
                 "cap working, not a failure. Wait for the hour to roll off."
@@ -752,41 +775,40 @@ async def send_test_alert(
 
     message = compose_test_alert()
     sent = 0
-    for device in devices:
-        flag_id = uuid4()
-        if not await _record(
-            db,
-            user_id=user_id,
-            flag_id=flag_id,
-            device_id=device.id,
-            category=AlertCategory.TEST,
-            severity=0.0,
-            message=message,
-            now=now,
-        ):
-            continue
-        receipt = (await transport.send([(device.expo_push_token, message)]))[0]
-        await _settle(db, user_id=user_id, flag_id=flag_id, receipt=receipt)
-        if receipt.ok:
-            sent += 1
-        if receipt.device_gone:
-            await _disable_device(
-                db,
-                token=device.expo_push_token,
-                reason=receipt.error or "DeviceNotRegistered",
-                now=now,
-            )
-        # One test per call regardless of device count: sending to three devices
-        # would spend three of the user's hourly slots to answer one question.
-        break
+    # One ledger row and one slot of the cap per test, whatever the number of
+    # devices (see below), delivered to every phone and browser the user has.
+    tokens = [str(device.expo_push_token) for device in devices] + web_tokens
+    flag_id = uuid4()
+    if await _record(
+        db,
+        user_id=user_id,
+        flag_id=flag_id,
+        device_id=devices[0].id if devices else None,
+        category=AlertCategory.TEST,
+        severity=0.0,
+        message=message,
+        now=now,
+    ):
+        receipts = await transport.send([(token, message) for token in tokens])
+        best = next((r for r in receipts if r.ok), receipts[0])
+        await _settle(db, user_id=user_id, flag_id=flag_id, receipt=best)
+        sent = 1 if best.ok else 0
+        for receipt in receipts:
+            if receipt.device_gone and not is_web_token(receipt.token):
+                await _disable_device(
+                    db,
+                    token=receipt.token,
+                    reason=receipt.error or "DeviceNotRegistered",
+                    now=now,
+                )
 
     await db.commit()
     return {
         "sent": sent,
-        "devices": len(devices),
+        "devices": device_count,
         "detail": (
-            "Queued with Expo."
+            "Sent to your devices."
             if sent
-            else "Expo rejected the message — check PUSH_ENABLED and the EAS credentials."
+            else "The push service rejected the message — check PUSH_ENABLED, the EAS credentials and the web push keys."
         ),
     }
