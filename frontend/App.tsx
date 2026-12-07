@@ -4,17 +4,20 @@
  */
 
 import React, { useEffect } from 'react';
-import { StatusBar, LogBox, StyleSheet, View } from 'react-native';
+import { Platform, StatusBar, LogBox, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { RootNavigator } from './src/navigation';
-// Registers the background geofence handler. A STATIC import, at the app root,
+// Registers the background geofence handler. A STATIC require, at the app root,
 // on purpose: `TaskManager.defineTask` must have run by the time the OS delivers
 // a boundary crossing, and on a headless wake-up the only thing that has run is
 // this bundle's module scope. Behind a lazy import or a hook, zone alerts would
 // work while the app was open and nowhere else — the one state they are not for.
-import './src/features/geofence/task';
+// Not on the web: a browser has no background tasks, and nothing to register.
+if (Platform.OS !== 'web') {
+  require('./src/features/geofence/task');
+}
 import { GuardianProvider } from './src/features/guardian/GuardianProvider';
 import { refreshZonesIfEnabled } from './src/features/geofence/service';
 import { NotificationService, LocationService } from './src/services';
@@ -27,6 +30,7 @@ import {
 import { useAuthStore } from './src/store';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { useAppFonts } from './src/theme/fonts';
+import { useWebGlobals } from './src/platform/web/globals';
 
 // Ignore specific warnings
 LogBox.ignoreLogs([
@@ -76,6 +80,13 @@ const ThemedStatusBar: React.FC = () => {
  * It is the theme's `bg`, not white, so a dark-mode user never sees a white
  * flash on launch.
  */
+/** Web only: page background, scrollbars, focus ring and selection follow the theme. */
+const WebGlobals: React.FC = () => {
+  const { t, isDark } = useTheme();
+  useWebGlobals({ bg: t.bg, text: t.text, brand: t.brand, isDark });
+  return null;
+};
+
 const BootBackdrop: React.FC = () => {
   const { t } = useTheme();
   return <View style={[styles.fill, { backgroundColor: t.bg }]} />;
@@ -118,13 +129,17 @@ function App(): React.JSX.Element {
         // Registered unconditionally, including where push is unavailable. A
         // category nobody sends to costs nothing, and a handler that never fires
         // costs less than discovering at JG3 that it was never wired.
-        await registerCheckInCategory();
+        //
+        // Android and iOS only: lock-screen action buttons do not exist in a browser.
+        if (Platform.OS !== 'web') await registerCheckInCategory();
         NotificationService.onAlertTap(tap => {
           void answerFromNotification(tap);
         });
 
         // Request location permission
-        await LocationService.requestPermission();
+        // Not on the web: the browser would ask on page load, before anyone knows
+        // why. The SOS flow explains and asks at the moment it needs a position.
+        if (Platform.OS !== 'web') await LocationService.requestPermission();
 
         // Register this install for alerts, with a coarse position if we have
         // one. Deliberately last: it needs both the push token and the location
@@ -140,7 +155,8 @@ function App(): React.JSX.Element {
         // appear, so a region set from yesterday watches roads that are now
         // clear and ignores the one that is blocked today. No-ops when the user
         // has zone alerts switched off.
-        await refreshZonesIfEnabled();
+        // Native only: risk zones are watched by the OS, a browser cannot.
+        if (Platform.OS !== 'web') await refreshZonesIfEnabled();
       } catch (error) {
         console.error('App initialization error:', error);
       }
@@ -163,6 +179,7 @@ function App(): React.JSX.Element {
             dark-mode bug nobody notices. */}
         <ThemeProvider>
           <ThemedStatusBar />
+          <WebGlobals />
           <QueryClientProvider client={queryClient}>
             {/* One SOS controller, one shake listener, one voice guard, for the
                 whole app. Inside the providers so it can use them, and outside

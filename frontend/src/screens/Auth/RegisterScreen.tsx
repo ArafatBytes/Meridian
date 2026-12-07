@@ -22,27 +22,18 @@
  */
 
 import React, { useState, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-} from 'react-native';
+import { Text, StyleSheet, Pressable } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthStackParamList } from '../../types';
 import { useAuthStore } from '../../store';
 import { useTheme } from '../../theme/ThemeProvider';
 import { onGradient } from '../../theme/type';
-import { Aurora, Glass, Reveal, Pressable3D, ThemeToggle } from '../../components/motion';
+import { Pressable3D } from '../../components/motion';
 import { Field } from '../../components/Field';
 import LoadingScreen from './LoadingScreen';
+import AuthShell, { webInput } from './AuthShell';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -70,7 +61,6 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const isLoadingRef = useRef(false);
 
   const { registerWithoutAuth, setAuthenticated, error } = useAuthStore();
-  const insets = useSafeAreaInsets();
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -156,153 +146,101 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   }
 
   return (
-    <Aurora intensity="vivid" style={styles.fill}>
-      <KeyboardAvoidingView
-        style={styles.fill}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <View style={[styles.toggle, { top: insets.top + space.sm, right: space.lg }]}>
-          <ThemeToggle size={38} />
-        </View>
-
-        <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              padding: space.lg,
-              paddingTop: insets.top + space.huge,
-              paddingBottom: insets.bottom + space.xl,
-            },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+    <AuthShell
+      title="Create account"
+      subtitle="Sign up to get started"
+      footer={
+        <Pressable
+          onPress={() => navigation.goBack()}
+          accessibilityRole="link"
+          style={styles.secondary}
         >
-          <Reveal index={0} from="scale">
-            <View style={[styles.brand, { marginBottom: space.xl }]}>
-              <Grad
-                colors={g.aurora}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.mark, { borderRadius: radius.card }]}
-              >
-                <Ionicons name="shield-checkmark" size={30} color="#FFFFFF" />
-              </Grad>
-              <Text style={[type.hero, { color: t.text, marginTop: space.lg }]}>
-                Create account
-              </Text>
-              <Text style={[type.body, { color: t.textSoft, marginTop: space.xs }]}>
-                Sign up to get started
-              </Text>
-            </View>
-          </Reveal>
+          <Text style={[type.small, { color: t.textSoft }]}>
+            Already have an account?{' '}
+            <Text style={[type.bodyStrong, { color: t.brand }]}>Log in</Text>
+          </Text>
+        </Pressable>
+      }
+    >
+      <Field
+        label="Full name"
+        placeholder="Your full name"
+        value={formData.fullName}
+        onChangeText={text => updateField('fullName', text)}
+        error={errors.fullName}
+        autoCapitalize="words"
+        {...webInput({ autoComplete: "name", textContentType: "name", returnKeyType: "next", blurOnSubmit: false } as const)}
+      />
 
-          <Reveal index={1}>
-            <Glass padding={space.lg} radius={radius.sheet} elevated>
-              <Field
-                label="Full name"
-                placeholder="Your full name"
-                value={formData.fullName}
-                onChangeText={text => updateField('fullName', text)}
-                error={errors.fullName}
-                autoCapitalize="words"
-              />
+      <Field
+        label="Email"
+        placeholder="you@example.com"
+        value={formData.email}
+        onChangeText={text => updateField('email', text)}
+        error={errors.email}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        {...webInput({ autoComplete: "email", textContentType: "username", returnKeyType: "next", blurOnSubmit: false } as const)}
+      />
 
-              <Field
-                label="Email"
-                placeholder="you@example.com"
-                value={formData.email}
-                onChangeText={text => updateField('email', text)}
-                error={errors.email}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
+      <Field
+        // The format is stated up front rather than enforced silently.
+        label="Phone number"
+        placeholder="01XXXXXXXXX"
+        value={formData.phone}
+        onChangeText={text => updateField('phone', text)}
+        error={errors.phone}
+        keyboardType="phone-pad"
+        {...webInput({ autoComplete: "tel", textContentType: "telephoneNumber", returnKeyType: "next", blurOnSubmit: false } as const)}
+        maxLength={11}
+      />
 
-              <Field
-                // The format is stated up front rather than enforced silently.
-                label="Phone number"
-                placeholder="01XXXXXXXXX"
-                value={formData.phone}
-                onChangeText={text => updateField('phone', text)}
-                error={errors.phone}
-                keyboardType="phone-pad"
-                maxLength={11}
-              />
+      <Field
+        label="Password"
+        placeholder="At least 8 characters"
+        value={formData.password}
+        onChangeText={text => updateField('password', text)}
+        error={errors.password}
+        secure
+        autoCapitalize="none"
+        {...webInput({ autoComplete: "new-password", textContentType: "newPassword", returnKeyType: "next", blurOnSubmit: false } as const)}
+      />
 
-              <Field
-                label="Password"
-                placeholder="At least 8 characters"
-                value={formData.password}
-                onChangeText={text => updateField('password', text)}
-                error={errors.password}
-                secure
-                autoCapitalize="none"
-              />
+      <Field
+        label="Confirm password"
+        placeholder="Type it again"
+        value={formData.confirmPassword}
+        onChangeText={text => updateField('confirmPassword', text)}
+        error={errors.confirmPassword}
+        secure
+        autoCapitalize="none"
+        {...webInput({ autoComplete: "new-password", textContentType: "newPassword", returnKeyType: "go", onSubmitEditing: handleRegister } as const)}
+      />
 
-              <Field
-                label="Confirm password"
-                placeholder="Type it again"
-                value={formData.confirmPassword}
-                onChangeText={text => updateField('confirmPassword', text)}
-                error={errors.confirmPassword}
-                secure
-                autoCapitalize="none"
-              />
+      {error ? (
+        <Text
+          style={[type.small, styles.serverError, { color: t.danger, marginBottom: space.md }]}
+        >
+          {error}
+        </Text>
+      ) : null}
 
-              {error ? (
-                <Text
-                  style={[
-                    type.small,
-                    styles.serverError,
-                    { color: t.danger, marginBottom: space.md },
-                  ]}
-                >
-                  {error}
-                </Text>
-              ) : null}
-
-              <Pressable3D
-                onPress={handleRegister}
-                tilt={3}
-                accessibilityLabel="Create account"
-              >
-                <Grad
-                  colors={g.aurora}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={[styles.button, { borderRadius: radius.md, padding: space.md }]}
-                >
-                  <Text style={[type.bodyStrong, onGradient, styles.buttonText]}>
-                    Create account
-                  </Text>
-                </Grad>
-              </Pressable3D>
-            </Glass>
-          </Reveal>
-
-          <Reveal index={2}>
-            <Pressable
-              style={[styles.secondary, { marginTop: space.xl }]}
-              onPress={() => navigation.goBack()}
-            >
-              <Text style={[type.small, { color: t.textSoft }]}>
-                Already have an account?{' '}
-                <Text style={[type.bodyStrong, { color: t.brand }]}>Log in</Text>
-              </Text>
-            </Pressable>
-          </Reveal>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Aurora>
+      <Pressable3D onPress={handleRegister} tilt={3} accessibilityLabel="Create account">
+        <Grad
+          colors={g.aurora}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.button, { borderRadius: radius.md, padding: space.md }]}
+        >
+          <Text style={[type.bodyStrong, onGradient, styles.buttonText]}>Create account</Text>
+        </Grad>
+      </Pressable3D>
+    </AuthShell>
   );
 };
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  toggle: { position: 'absolute', zIndex: 2 },
-  scrollContent: { flexGrow: 1, justifyContent: 'center' },
-  brand: { alignItems: 'center' },
-  mark: { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' },
   serverError: { textAlign: 'center' },
   button: { alignItems: 'center' },
   buttonText: { color: '#FFFFFF' },

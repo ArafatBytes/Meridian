@@ -6,6 +6,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { MainTabParamList } from '../types';
 import { BlurTargetProvider, ClaimBlurTarget } from '../components/motion';
 import TabBar from './TabBar';
+import Sidebar from './Sidebar';
+import { SIDEBAR_WIDTH, useBreakpoint } from '../platform/responsive';
 
 // Import screens and navigators
 import HomeScreen from '../screens/Home/HomeScreen';
@@ -136,12 +138,17 @@ const styles = StyleSheet.create({ fill: { flex: 1 } });
  *   slides out of the way, see `TabBar`.
  */
 const MainNavigator: React.FC = () => {
+  // Web at tablet width and up: a sidebar instead of the floating bar. Always
+  // 'phone' on native, so Android keeps the bar.
+  const breakpoint = useBreakpoint();
+  const sidebarWidth = breakpoint === 'phone' ? 0 : SIDEBAR_WIDTH[breakpoint];
   return (
     // Renders no view of its own — see `BlurTarget.tsx`. It is only here to be
     // *above* the bar, so the bar has a target to read.
     <BlurTargetProvider>
       <Tab.Navigator
-        tabBar={(props) => <TabBar {...props} />}
+        tabBar={(props) => (sidebarWidth ? <Sidebar {...props} /> : <TabBar {...props} />)}
+        sceneContainerStyle={sidebarWidth ? { marginLeft: sidebarWidth } : undefined}
         // The map loses every overlay without this.
         //
         // `react-native-screens` detaches a tab's screen from the native view

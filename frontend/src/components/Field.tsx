@@ -30,6 +30,7 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
+  Platform,
   type TextInputProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -44,9 +45,16 @@ export interface FieldProps extends Omit<TextInputProps, 'style'> {
   secure?: boolean;
 }
 
-export const Field: React.FC<FieldProps> = ({ label, error, secure, ...input }) => {
+export const Field = React.forwardRef<TextInput, FieldProps>(function Field(
+  { label, error, secure, onFocus, onBlur, ...input },
+  ref,
+) {
   const { t, type, space, radius } = useTheme();
   const [visible, setVisible] = useState(false);
+  // Web only: a brand-coloured ring while the field has focus. Native keeps the
+  // plain border, as before.
+  const [focused, setFocused] = useState(false);
+  const web = Platform.OS === 'web';
 
   return (
     <View style={{ marginBottom: space.md }}>
@@ -57,6 +65,17 @@ export const Field: React.FC<FieldProps> = ({ label, error, secure, ...input }) 
       <View style={styles.row}>
         <TextInput
           {...input}
+          ref={ref}
+          onFocus={e => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={e => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          // The accessible name, and what password managers read.
+          accessibilityLabel={input.accessibilityLabel ?? (web ? label : undefined)}
           style={[
             type.body,
             styles.input,
@@ -69,6 +88,10 @@ export const Field: React.FC<FieldProps> = ({ label, error, secure, ...input }) 
               // Clear of the reveal button, so long input does not slide under it.
               paddingRight: secure ? 46 : space.md,
             },
+            web && focused && !error
+              ? { borderColor: t.brand, boxShadow: [{ offsetX: 0, offsetY: 0, blurRadius: 0, spreadDistance: 3, color: t.brandSoft }] }
+              : null,
+            web ? ({ outlineStyle: 'none' } as any) : null,
           ]}
           placeholderTextColor={t.textFaint}
           secureTextEntry={secure ? !visible : false}
@@ -96,7 +119,7 @@ export const Field: React.FC<FieldProps> = ({ label, error, secure, ...input }) 
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   row: { justifyContent: 'center' },

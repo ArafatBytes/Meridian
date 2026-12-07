@@ -23,27 +23,18 @@
  */
 
 import React, { useState, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-} from 'react-native';
+import { Text, StyleSheet, Pressable, type TextInput } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthStackParamList } from '../../types';
 import { useAuthStore } from '../../store';
 import { useTheme } from '../../theme/ThemeProvider';
 import { onGradient } from '../../theme/type';
-import { Aurora, Glass, Reveal, Pressable3D, ThemeToggle } from '../../components/motion';
+import { Pressable3D } from '../../components/motion';
 import { Field } from '../../components/Field';
 import LoadingScreen from './LoadingScreen';
+import AuthShell, { webInput } from './AuthShell';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -56,6 +47,7 @@ interface Props {
 
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const { t, g, type, space, radius } = useTheme();
+  const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -64,7 +56,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const isLoadingRef = useRef(false);
 
   const { loginWithoutAuth, setAuthenticated, error } = useAuthStore();
-  const insets = useSafeAreaInsets();
 
   const validateEmail = (text: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -132,126 +123,75 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   }
 
   return (
-    <Aurora intensity="vivid" style={styles.fill}>
-      <KeyboardAvoidingView
-        style={styles.fill}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        {/* Absolute so it does not take part in the centred layout below. */}
-        <View style={[styles.toggle, { top: insets.top + space.sm, right: space.lg }]}>
-          <ThemeToggle size={38} />
-        </View>
-
-        <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              padding: space.lg,
-              paddingTop: insets.top + space.huge,
-              paddingBottom: insets.bottom + space.xl,
-            },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to continue"
+      footer={
+        <Pressable
+          onPress={() => navigation.navigate('Register')}
+          accessibilityRole="link"
+          style={styles.secondary}
         >
-          <Reveal index={0} from="scale">
-            <View style={[styles.brand, { marginBottom: space.xl }]}>
-              <Grad
-                colors={g.aurora}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[styles.mark, { borderRadius: radius.card }]}
-              >
-                <Ionicons name="shield-checkmark" size={30} color="#FFFFFF" />
-              </Grad>
-              <Text style={[type.hero, { color: t.text, marginTop: space.lg }]}>
-                Welcome back
-              </Text>
-              <Text style={[type.body, { color: t.textSoft, marginTop: space.xs }]}>
-                Sign in to continue
-              </Text>
-            </View>
-          </Reveal>
+          <Text style={[type.small, { color: t.textSoft }]}>
+            Don't have an account?{' '}
+            <Text style={[type.bodyStrong, { color: t.brand }]}>Sign up</Text>
+          </Text>
+        </Pressable>
+      }
+    >
+      <Field
+        label="Email"
+        placeholder="you@example.com"
+        value={email}
+        onChangeText={text => {
+          setEmail(text);
+          setEmailError('');
+        }}
+        error={emailError}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        {...webInput({ autoComplete: "email", textContentType: "username", returnKeyType: "next", onSubmitEditing: () => passwordRef.current?.focus(), blurOnSubmit: false } as const)}
+      />
 
-          <Reveal index={1}>
-            <Glass padding={space.lg} radius={radius.sheet} elevated>
-              <Field
-                label="Email"
-                placeholder="you@example.com"
-                value={email}
-                onChangeText={text => {
-                  setEmail(text);
-                  setEmailError('');
-                }}
-                error={emailError}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
+      <Field
+        ref={passwordRef}
+        label="Password"
+        placeholder="At least 8 characters"
+        value={password}
+        onChangeText={text => {
+          setPassword(text);
+          setPasswordError('');
+        }}
+        error={passwordError}
+        secure
+        autoCapitalize="none"
+        {...webInput({ autoComplete: "current-password", textContentType: "password", returnKeyType: "go", onSubmitEditing: handleLogin } as const)}
+      />
 
-              <Field
-                label="Password"
-                placeholder="At least 8 characters"
-                value={password}
-                onChangeText={text => {
-                  setPassword(text);
-                  setPasswordError('');
-                }}
-                error={passwordError}
-                secure
-                autoCapitalize="none"
-              />
+      {error ? (
+        <Text
+          style={[type.small, styles.serverError, { color: t.danger, marginBottom: space.md }]}
+        >
+          {error}
+        </Text>
+      ) : null}
 
-              {error ? (
-                <Text
-                  style={[
-                    type.small,
-                    styles.serverError,
-                    { color: t.danger, marginBottom: space.md },
-                  ]}
-                >
-                  {error}
-                </Text>
-              ) : null}
-
-              <Pressable3D onPress={handleLogin} tilt={3} accessibilityLabel="Log in">
-                <Grad
-                  colors={g.aurora}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={[styles.button, { borderRadius: radius.md, padding: space.md }]}
-                >
-                  <Text style={[type.bodyStrong, onGradient, styles.buttonText]}>
-                    Log in
-                  </Text>
-                </Grad>
-              </Pressable3D>
-            </Glass>
-          </Reveal>
-
-          <Reveal index={2}>
-            <Pressable
-              style={[styles.secondary, { marginTop: space.xl }]}
-              onPress={() => navigation.navigate('Register')}
-            >
-              <Text style={[type.small, { color: t.textSoft }]}>
-                Don't have an account?{' '}
-                <Text style={[type.bodyStrong, { color: t.brand }]}>Sign up</Text>
-              </Text>
-            </Pressable>
-          </Reveal>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Aurora>
+      <Pressable3D onPress={handleLogin} tilt={3} accessibilityLabel="Log in">
+        <Grad
+          colors={g.aurora}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.button, { borderRadius: radius.md, padding: space.md }]}
+        >
+          <Text style={[type.bodyStrong, onGradient, styles.buttonText]}>Log in</Text>
+        </Grad>
+      </Pressable3D>
+    </AuthShell>
   );
 };
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  toggle: { position: 'absolute', zIndex: 2 },
-  scrollContent: { flexGrow: 1, justifyContent: 'center' },
-  brand: { alignItems: 'center' },
-  mark: { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' },
   serverError: { textAlign: 'center' },
   button: { alignItems: 'center' },
   buttonText: { color: '#FFFFFF' },

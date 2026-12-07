@@ -29,7 +29,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing, Dimensions, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -136,6 +136,14 @@ const LoadingScreen: React.FC = () => {
     outputRange: ['0deg', '360deg'],
   });
 
+  // Web: the ring and satellites are centred on the content block, which is the
+  // icon plus the title, so the ring cuts through the text. Pin them to the
+  // icon instead (its centre is 60 px down the block).
+  const webRing =
+    Platform.OS === 'web' ? { top: -40, left: '50%' as const, marginLeft: -100 } : null;
+  const webSatellites =
+    Platform.OS === 'web' ? { top: -80, left: '50%' as const, marginLeft: -140 } : null;
+
   return (
     <GradientView
       colors={g.aurora}
@@ -145,7 +153,7 @@ const LoadingScreen: React.FC = () => {
     >
       <Animated.View style={[styles.content, { opacity: fade, transform: [{ scale }] }]}>
         {/* Rotating outer ring. */}
-        <Animated.View style={[styles.outerRing, { transform: [{ rotate: spin }] }]}>
+        <Animated.View style={[styles.outerRing, webRing, { transform: [{ rotate: spin }] }]}>
           <View style={styles.ring} />
         </Animated.View>
 
@@ -160,7 +168,7 @@ const LoadingScreen: React.FC = () => {
         </Animated.View>
 
         {/* The four satellites, at fixed angles — the rigid part of the grammar. */}
-        <View style={styles.satellites} pointerEvents="none">
+        <View style={[styles.satellites, webSatellites]} pointerEvents="none">
           {SATELLITES.map((satellite) => (
             <Animated.View
               key={satellite.key}
