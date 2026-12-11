@@ -48,9 +48,9 @@ import {
 } from '../../components/motion';
 import { Animated, Easing } from 'react-native';
 import { useTabBarClearance } from '../../navigation/metrics';
-import { ContentWidth, useBreakpoint } from '../../platform';
-import { Hoverable } from './Hoverable';
-import { HomeSummaries, useHomeSummary } from './HomeSummaries';
+import { useBreakpoint } from '../../platform';
+import { HomeDashboard } from './HomeDashboard';
+import { useHomeSummary } from './dashboard';
 import { useAuthStore } from '../../store';
 import { useSosController } from '../../features/guardian/GuardianProvider';
 import { useGuardianStore } from '../../features/guardian/guardianStore';
@@ -165,103 +165,26 @@ const HomeScreen: React.FC = () => {
       voiceArmed={voiceArmed}
       shakeEnabled={shakeEnabled}
       onPress={() => goToTab('Profile', 'Guardian')}
-      hover={wide}
     />
   );
 
-  // Web dashboard at tablet width and up. Phone and native fall through to the
+  // Web dashboard at tablet width and up (Nakib's redesign, see
+  // `HomeDashboard.web.tsx`). Phone widths and native fall through to the
   // layout below, untouched.
   if (wide) {
-    const desktop = breakpoint === 'desktop';
-    const gap = space.xl;
-    const quickActions = (
-      <View>
-        <Text style={[type.overline, styles.overline, { color: t.textFaint }]}>
-          Quick actions
-        </Text>
-        <View style={[styles.webActions, { marginTop: space.md, gap: space.md }]}>
-          {actions.map((action) => (
-            <View key={action.key} style={styles.webActionItem}>
-              <Hoverable onPress={action.onPress} accessibilityLabel={action.label}>
-                <Glass padding={space.lg} radius={radius.card} blur={false}>
-                  <View
-                    style={[
-                      styles.actionIcon,
-                      { backgroundColor: t.fillSoft, borderRadius: radius.md },
-                    ]}
-                  >
-                    {action.icon}
-                  </View>
-                  <Text style={[type.bodyStrong, { color: t.text, marginTop: space.md }]}>
-                    {action.label}
-                  </Text>
-                  <Text style={[type.caption, { color: t.textFaint, marginTop: 2 }]}>
-                    {action.hint}
-                  </Text>
-                </Glass>
-              </Hoverable>
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-    const sos = <SosButton onPress={startSos} hover />;
-    const summaries = (
-      <HomeSummaries
-        state={summary}
-        onOpenMap={() => navigation.navigate('Map')}
-        onOpenNews={() => goToTab('Map', 'News')}
-      />
-    );
-
     return (
-      <Aurora intensity="ambient" style={styles.fill}>
-        <ScrollView
-          style={styles.fill}
-          contentContainerStyle={[
-            styles.content,
-            {
-              paddingTop: space.xl,
-              paddingHorizontal: space.xl,
-              paddingBottom: insets.bottom + tabClearance + space.xl,
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={t.brand}
-              colors={[t.brand]}
-            />
-          }
-        >
-          <ContentWidth max="wide">
-            <View style={styles.headerRow}>
-              <View style={styles.headerText}>
-                <Text style={[type.small, { color: t.textSoft }]}>Welcome back</Text>
-                <Text style={[type.hero, { color: t.text }]} numberOfLines={1}>
-                  {firstName}
-                </Text>
-              </View>
-              {/* The sidebar carries its own toggle once it is on screen. */}
-              {null}
-            </View>
-
-            <View style={[styles.webColumns, { marginTop: space.xl, gap }]}>
-              <View style={[styles.webCol, { gap, flex: desktop ? 1.1 : 1 }]}>
-                {sos}
-                {quickActions}
-              </View>
-              <View style={[styles.webCol, { gap }]}>
-                {protection}
-                {!desktop ? summaries : null}
-              </View>
-              {desktop ? <View style={[styles.webCol, { gap }]}>{summaries}</View> : null}
-            </View>
-          </ContentWidth>
-        </ScrollView>
-      </Aurora>
+      <HomeDashboard
+        firstName={firstName}
+        summary={summary}
+        guardian={{ zones, zoneAlertsEnabled, voiceArmed, shakeEnabled }}
+        onSos={startSos}
+        onReport={() => goToTab('Reports', 'AddReport')}
+        onRoute={() => navigation.navigate('Map')}
+        onMap={() => navigation.navigate('Map')}
+        onContacts={() => goToTab('Profile', 'EmergencyContacts')}
+        onGuardian={() => goToTab('Profile', 'Guardian')}
+        onNews={() => goToTab('Map', 'News')}
+      />
     );
   }
 
@@ -378,7 +301,7 @@ const HomeScreen: React.FC = () => {
  * `pointerEvents="none"` on the ring, or it eats taps aimed at the button
  * underneath it — the ring is larger than its parent at full scale.
  */
-const SosButton: React.FC<{ onPress: () => void; hover?: boolean }> = ({ onPress, hover }) => {
+const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
   const { g, type, space, radius, t } = useTheme();
   const ping = useAnimatedValue(0);
 
@@ -395,16 +318,11 @@ const SosButton: React.FC<{ onPress: () => void; hover?: boolean }> = ({ onPress
     return () => loop.stop();
   }, [ping]);
 
-  const wrap = (children: React.ReactNode) =>
-    hover ? (
-      <Hoverable onPress={onPress} accessibilityLabel="Send an SOS">
-        {children}
-      </Hoverable>
-    ) : (
-      <Pressable3D onPress={onPress} tilt={3} accessibilityLabel="Send an SOS">
-        {children}
-      </Pressable3D>
-    );
+  const wrap = (children: React.ReactNode) => (
+    <Pressable3D onPress={onPress} tilt={3} accessibilityLabel="Send an SOS">
+      {children}
+    </Pressable3D>
+  );
 
   return wrap(
       <View>
@@ -475,8 +393,7 @@ const ProtectionCard: React.FC<{
   voiceArmed: boolean;
   shakeEnabled: boolean;
   onPress: () => void;
-  hover?: boolean;
-}> = ({ zones, zoneAlertsEnabled, voiceArmed, shakeEnabled, onPress, hover }) => {
+}> = ({ zones, zoneAlertsEnabled, voiceArmed, shakeEnabled, onPress }) => {
   const { t, type, space, radius } = useTheme();
 
   const monitoring = Boolean(zones?.monitoring);
@@ -519,16 +436,11 @@ const ProtectionCard: React.FC<{
 
   const active = rows.filter((row) => row.on).length;
 
-  const wrap = (children: React.ReactNode) =>
-    hover ? (
-      <Hoverable onPress={onPress} accessibilityLabel="Open Guardian settings">
-        {children}
-      </Hoverable>
-    ) : (
-      <Pressable3D onPress={onPress} accessibilityLabel="Open Guardian settings">
-        {children}
-      </Pressable3D>
-    );
+  const wrap = (children: React.ReactNode) => (
+    <Pressable3D onPress={onPress} accessibilityLabel="Open Guardian settings">
+      {children}
+    </Pressable3D>
+  );
 
   return wrap(
       <Glass padding={space.lg} radius={radius.card} elevated>
@@ -609,10 +521,6 @@ const styles = StyleSheet.create({
   overline: { textTransform: 'uppercase' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   gridItem: { width: '48%', marginBottom: 12 },
-  webColumns: { flexDirection: 'row', alignItems: 'flex-start' },
-  webCol: { flex: 1, minWidth: 0 },
-  webActions: { flexDirection: 'row', flexWrap: 'wrap' },
-  webActionItem: { flexBasis: '45%', flexGrow: 1 },
   actionIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 
   sos: { flexDirection: 'row', alignItems: 'center' },
