@@ -38,7 +38,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import NotificationService from '../../services/notification.service';
 import { requestBackgroundDelivery } from './background';
 import WebPushCard from './WebPushCard';
-import { ContentWidth, isWeb } from '../../platform';
+import { ContentWidth, isWeb, useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -82,6 +83,7 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const wide = useIsWide();
   const [prefs, setPrefs] = useState<AlertPreferences | null>(null);
   const [systemCap, setSystemCap] = useState<number | null>(null);
   const [locationMaxAgeHours, setLocationMaxAgeHours] = useState<number | null>(null);
@@ -256,15 +258,17 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
-      <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity accessibilityLabel="Go back" style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Alerts</Text>
-        <View style={styles.headerSpacer}>
-          {saving ? <ActivityIndicator size="small" color={t.brand} /> : null}
+      {wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+          <TouchableOpacity accessibilityLabel="Go back" style={styles.backButton} onPress={() => navigation.goBack()}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Alerts</Text>
+          <View style={styles.headerSpacer}>
+            {saving ? <ActivityIndicator size="small" color={t.brand} /> : null}
+          </View>
         </View>
-      </View>
+      )}
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + space.huge }}
@@ -272,6 +276,17 @@ const AlertPreferencesScreen: React.FC<Props> = ({ navigation }) => {
       >
         {/* Form width, centred, on wide web screens; a plain View on phones. */}
         <ContentWidth max="form">
+        {wide ? (
+          <View style={{ marginHorizontal: space.xl }}>
+            <PageHeader
+              section="Profile"
+              title="Alerts"
+              lede="Which warnings reach you, and how: push notifications, email and quiet hours."
+              onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+              backLabel="Profile"
+            />
+          </View>
+        ) : null}
         {isWeb ? <WebPushCard diagnosis={diagnosis} onChanged={load} /> : null}
 
         {/* The blocking problem, if any, before anything else — toggling

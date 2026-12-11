@@ -61,6 +61,7 @@ import { Aurora, Glass, Reveal } from '../../components/motion';
 import type { ProfileStackParamList } from '../../types';
 import { downloadOfflineModel, isRecognizerAvailable } from '../voice/recognizer';
 import { AndroidOnlyNote } from '../../components/web/AndroidOnlyNote';
+import { PageHeader } from '../../components/web/PageHeader';
 import { ContentWidth, capabilities, isWeb, useIsWide } from '../../platform';
 import { WebZoneCard } from './WebZoneCard';
 import {
@@ -703,13 +704,15 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <Aurora intensity="ambient" style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Guardian</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+      {isWeb && wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back">
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Guardian</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
@@ -717,7 +720,15 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
       >
         {isWeb && wide ? (
           <ContentWidth max="page">
-            {introNode}
+            <View style={{ marginHorizontal: space.lg }}>
+              <PageHeader
+                section="Profile"
+                title="Guardian"
+                lede="What Meridian can do for you without being asked, while this page is open."
+                onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+                backLabel="Profile"
+              />
+            </View>
             {webNote}
             <View style={styles.columns}>
               <View style={styles.column}>{voiceNode}{triggerBlock}</View>

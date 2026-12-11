@@ -42,6 +42,7 @@ import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
 import { useIsWide } from '../../platform/responsive';
 import { copyText, useBodyWidth, useEmbedded } from './webShared';
+import { PageHeader } from '../../components/web/PageHeader';
 import safetyNetService, {
   DEFAULT_PRICE,
   isBanglalink,
@@ -181,7 +182,19 @@ const SmsSafetyNetScreen: React.FC = () => {
       ]}
     >
       {!embedded && <Aurora intensity="ambient" />}
-      {!embedded && (
+      {!embedded && wide ? (
+        <View style={[bodyWidth ?? { width: '100%', maxWidth: 1120, alignSelf: 'center' }, { paddingHorizontal: space.xl }]}>
+          <PageHeader
+            section="Profile"
+            title="SMS Safety"
+            accent="Net"
+            lede="SOS and check-ins by text message, for when there's no internet."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Profile"
+          />
+        </View>
+      ) : null}
+      {!embedded && !wide && (
         <View style={styles.header}>
           <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} hitSlop={12}>
             <Ionicons name="arrow-back" size={24} color={t.text} />

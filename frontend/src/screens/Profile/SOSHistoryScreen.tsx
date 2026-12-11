@@ -43,6 +43,7 @@ import { sosService, type SosHistoryEntry } from '../../services/sos.service';
 import { messageOf } from '../../services/casework.service';
 import { useIsWide } from '../../platform/responsive';
 import { useBodyWidth, useEmbedded } from './webShared';
+import { PageHeader } from '../../components/web/PageHeader';
 
 /**
  * The server sends UTC. If a zone is ever missing, read it as UTC rather than
@@ -133,7 +134,19 @@ const SOSHistoryScreen: React.FC = () => {
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
       {!embedded && <Aurora intensity="ambient" />}
-      {!embedded && (
+      {!embedded && wide ? (
+        <View style={[bodyWidth ?? { width: '100%', maxWidth: 1120, alignSelf: 'center' }, { paddingHorizontal: space.xl }]}>
+          <PageHeader
+            section="Profile"
+            title="SOS"
+            accent="history"
+            lede="Every alert you've sent, who it reached and how."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Profile"
+          />
+        </View>
+      ) : null}
+      {!embedded && !wide && (
         <View style={styles.header}>
           <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} hitSlop={12}>
             <Ionicons name="arrow-back" size={24} color={t.text} />

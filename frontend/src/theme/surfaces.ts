@@ -34,7 +34,7 @@
  * * `glassSurface` — list rows, form fields, grids. Many per screen.
  */
 
-import { StyleSheet, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 
 import type { Palette } from './palette';
 import { radius } from './type';
@@ -95,7 +95,48 @@ export function lift(t: Palette, level: LiftLevel = 2, color?: string): ViewStyl
 }
 
 /**
+ * A control-strength hairline for the web redesign: shows on both `bg` and
+ * `surface`, where the palette's `line` is tuned to disappear into a card edge.
+ */
+export const lineStrong = (t: Palette) =>
+  t.mode === 'dark' ? 'rgba(148, 163, 184, 0.30)' : 'rgba(15, 23, 42, 0.17)';
+
+/**
+ * True in a browser at tablet width and up (640 px, `BREAKPOINTS.tablet`).
+ *
+ * A plain read of the window, not a hook, because `glassSurface` is called
+ * inside `StyleSheet.create`-style factories that cannot use hooks. It is read
+ * whenever those styles are built, so a window dragged across 640 px keeps the
+ * material it had until the styles next rebuild (a theme switch or a remount).
+ * The layout itself still switches at once, through `useIsWide()`.
+ */
+function isWideWeb(): boolean {
+  return Platform.OS === 'web' && typeof window !== 'undefined' && window.innerWidth >= 640;
+}
+
+/**
+ * The web redesign's card: opaque surface, a visible border, a soft shadow.
+ * The same material as the Home dashboard's cards and `Glass` on wide web.
+ */
+export function webCardSurface(t: Palette): ViewStyle {
+  return {
+    backgroundColor: t.surface,
+    borderWidth: 1,
+    borderColor: lineStrong(t),
+    borderRadius: 18,
+    boxShadow: [
+      { offsetX: 0, offsetY: 1, blurRadius: 2, color: t.line },
+      { offsetX: 0, offsetY: 14, blurRadius: 30, spreadDistance: -18, color: t.shadow },
+    ],
+  };
+}
+
+/**
  * A translucent panel: fill, hairline edge, card radius.
+ *
+ * On wide web it is the redesign's opaque card instead (`webCardSurface`): the
+ * page there is a flat colour, and a translucent fill over a flat colour is
+ * just a washed-out rectangle.
  *
  * The border is two hairlines rather than one. A single hairline on a 3x density
  * screen is a third of a pixel and effectively invisible against a translucent
@@ -103,6 +144,7 @@ export function lift(t: Palette, level: LiftLevel = 2, color?: string): ViewStyl
  * the whole thing reads as a lighter rectangle.
  */
 export function glassSurface(t: Palette): ViewStyle {
+  if (isWideWeb()) return webCardSurface(t);
   return {
     backgroundColor: t.glassFill,
     borderWidth: StyleSheet.hairlineWidth * 2,

@@ -19,6 +19,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
 import { glassSurface, lift } from '../../theme/surfaces';
+import { PageHeader } from '../../components/web/PageHeader';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -249,25 +250,25 @@ const ReportsScreen: React.FC<Props> = ({ navigation }) => {
         <Aurora intensity="ambient" />
         <ContentWidth max="wide" style={styles.wideShell}>
           <View style={styles.wideHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={[type.hero, { color: t.text }]}>My Reports</Text>
-              <Text style={[type.small, { color: t.textSoft }]}>
-                {reports.length === 0
-                  ? 'Nothing filed yet'
-                  : `${reports.length} report${reports.length === 1 ? '' : 's'} on record`}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => navigation.navigate('AddReport')}
-              style={({ hovered }: any) => [
-                styles.wideAdd,
-                { backgroundColor: t.brand, opacity: hovered ? 0.88 : 1 },
+            <PageHeader
+              section="Reports"
+              index="03"
+              title="My"
+              accent="reports"
+              lede={
+                reports.length === 0
+                  ? 'Nothing filed yet. Reports you file show up here, with their photo, place and status.'
+                  : `${reports.length} report${reports.length === 1 ? '' : 's'} on record. Select one to see its details.`
+              }
+              actions={[
+                {
+                  label: 'Report a crime',
+                  icon: 'add',
+                  kind: 'primary',
+                  onPress: () => navigation.navigate('AddReport'),
+                },
               ]}
-            >
-              <Ionicons name="add" size={20} color={t.onBrand} />
-              <Text style={[type.label, { color: t.onBrand }]}>Report a crime</Text>
-            </Pressable>
+            />
           </View>
 
           <View style={styles.panes}>
@@ -456,21 +457,8 @@ StyleSheet.create({
       flex: 1,
       backgroundColor: t.bg,
     },
-    wideShell: { flex: 1, minHeight: 0, paddingTop: space.xl },
-    wideHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: space.xl,
-      paddingBottom: space.lg,
-    },
-    wideAdd: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: space.xs,
-      paddingHorizontal: space.lg,
-      paddingVertical: 10,
-      borderRadius: radius.md,
-    },
+    wideShell: { flex: 1, minHeight: 0 },
+    wideHeader: { paddingHorizontal: space.xl },
     panes: { flex: 1, flexDirection: 'row', gap: space.xl, paddingHorizontal: space.xl, minHeight: 0 },
     listCol: { width: 380, minHeight: 0 },
     detailCol: {

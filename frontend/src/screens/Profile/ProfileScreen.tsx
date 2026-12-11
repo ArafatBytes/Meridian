@@ -71,6 +71,8 @@ import {
 } from '../../components/motion';
 import { useTabBarClearance } from '../../navigation/metrics';
 import { useIsDesktop } from '../../platform/responsive';
+import { webCardSurface } from '../../theme/surfaces';
+import { PageHeader } from '../../components/web/PageHeader';
 import { useAuthStore } from '../../store';
 import { ProfileStackParamList } from '../../types';
 import EditProfileScreen from './EditProfileScreen';
@@ -379,7 +381,9 @@ const DesktopSettings: React.FC<{
 }> = ({ user, groups, section, setSection, navigation, onLogout }) => {
   const { t, g, type, space, radius } = useTheme();
   const Active = SECTION_SCREENS[section];
-  const activeItem = groups.flatMap(x => x.items).find(i => i.section === section);
+  const allItems = groups.flatMap(x => x.items);
+  const activeItem = allItems.find(i => i.section === section);
+  const paneIndex = Math.max(0, allItems.indexOf(activeItem as MenuItem));
   const ctx = React.useMemo(
     () => ({ embedded: true, openSection: setSection }),
     [setSection],
@@ -387,42 +391,25 @@ const DesktopSettings: React.FC<{
 
   return (
     <View style={styles.deskRoot}>
+      <View style={styles.deskHead}>
+        <PageHeader
+          section="Profile"
+          index="04"
+          title="Your"
+          accent="profile"
+          lede={[user?.name, user?.email, user?.phone || 'No phone number'].filter(Boolean).join('  ·  ')}
+          actions={[{ label: 'Log out', icon: 'log-out-outline', onPress: onLogout }]}
+        />
+      </View>
       <View style={styles.deskInner}>
         <ScrollView
           style={styles.deskSide}
           contentContainerStyle={{ paddingBottom: space.xl }}
           showsVerticalScrollIndicator={false}
         >
-          <Grad
-            colors={g.aurora}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.deskCard, { borderRadius: radius.card }]}
-          >
-            <View style={styles.deskAvatar}>
-              {user?.avatar_url ? (
-                <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
-              ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <Ionicons name="person" size={28} color="#FFFFFF" />
-                </View>
-              )}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={[type.bodyStrong, { color: t.onBrand }]}>
-                {user?.name ?? 'Your profile'}
-              </Text>
-              <Text numberOfLines={1} style={[type.caption, styles.sub]}>
-                {user?.email}
-              </Text>
-              <Text numberOfLines={1} style={[type.caption, styles.sub]}>
-                {user?.phone || 'No phone number'}
-              </Text>
-            </View>
-          </Grad>
 
-          {groups.map(group => (
-            <View key={group.title} style={{ marginTop: space.lg }}>
+          {groups.map((group, gi) => (
+            <View key={group.title} style={{ marginTop: gi === 0 ? 0 : space.lg }}>
               <Text style={[type.overline, styles.overline, styles.deskOverline, { color: t.textFaint }]}>
                 {group.title}
               </Text>
@@ -480,48 +467,19 @@ const DesktopSettings: React.FC<{
             </View>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Log out"
-            onPress={onLogout}
-            style={({ hovered }: any) => [
-              styles.deskRow,
-              {
-                marginTop: space.lg,
-                borderRadius: radius.md,
-                backgroundColor: hovered ? t.fillSoft : 'transparent',
-                borderColor: 'transparent',
-              },
-            ]}
-          >
-            <Ionicons name="log-out-outline" size={19} color={t.danger} />
-            <Text style={[type.bodyStrong, { color: t.danger }]}>Log out</Text>
-          </Pressable>
           <Text style={[type.caption, { color: t.textFaint, marginTop: space.md, marginLeft: 12 }]}>
             Meridian v1.0.0
           </Text>
         </ScrollView>
 
-        <View
-          style={[
-            styles.deskPane,
-            { borderColor: t.line, backgroundColor: t.surface, borderRadius: radius.card },
-          ]}
-        >
-          <View style={[styles.deskPaneHead, { borderBottomColor: t.line }]}>
-            <View
-              style={[styles.deskPaneIcon, { backgroundColor: t.brandSoft, borderRadius: radius.sm }]}
-            >
-              <Ionicons name={activeItem?.icon ?? 'person-outline'} size={18} color={t.brand} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text accessibilityRole="header" style={[type.heading, { color: t.text }]}>
-                {activeItem?.title}
-              </Text>
-              {activeItem?.hint ? (
-                <Text style={[type.caption, { color: t.textSoft }]}>{activeItem.hint}</Text>
-              ) : null}
-            </View>
+        <View style={[styles.deskPane, webCardSurface(t)]}>
+          <View style={styles.deskPaneHead}>
+            <PageHeader
+              compact
+              index={String(paneIndex + 1).padStart(2, '0')}
+              title={activeItem?.title ?? ''}
+              lede={activeItem?.hint}
+            />
           </View>
           <View style={styles.fill}>
             <EmbeddedContext.Provider value={ctx}>
@@ -599,7 +557,8 @@ const Section: React.FC<{ index: number; title: string; items: MenuItem[] }> = (
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
-  deskRoot: { flex: 1, padding: 24 },
+  deskRoot: { flex: 1, paddingHorizontal: 32, paddingBottom: 24 },
+  deskHead: { width: '100%', maxWidth: 1360, alignSelf: 'center' },
   deskInner: {
     flex: 1,
     flexDirection: 'row',
@@ -609,15 +568,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   deskSide: { width: 300, flexGrow: 0, flexShrink: 0 },
-  deskCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
-  deskAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.5)',
-  },
   deskOverline: { marginBottom: 6, marginLeft: 12 },
   deskRow: {
     flexDirection: 'row',
@@ -629,15 +579,7 @@ const styles = StyleSheet.create({
   },
   deskTheme: { borderWidth: StyleSheet.hairlineWidth, padding: 12 },
   deskPane: { flex: 1, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', minWidth: 0 },
-  deskPaneHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  deskPaneIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  deskPaneHead: { paddingHorizontal: 28, paddingTop: 24 },
   header: { alignItems: 'center', paddingHorizontal: 24 },
   avatarRing: {
     width: 96,

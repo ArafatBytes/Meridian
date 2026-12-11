@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Marker, MAP_PROVIDER } from '../../components/MapComponent';
 import { crimeService } from '../../services/crime.service';
 import { useIsWide, useIsDesktop } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import { reportStatusLabel } from '../../types/contracts/crime';
 
 // @ts-ignore - generated types fight `style` in this RN version
@@ -504,8 +505,8 @@ const ReportDetailsScreen: React.FC<Props> = ({
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
       {!embedded && <Aurora intensity="ambient" />}
-      {/* Header */}
-      {!embedded && (
+      {/* Header. Wide web draws the redesign's PageHeader inside the scroll instead. */}
+      {!embedded && !wide && (
       <Grad
         colors={g.aurora}
         start={{ x: 0, y: 0 }}
@@ -575,6 +576,24 @@ const ReportDetailsScreen: React.FC<Props> = ({
           { paddingBottom: insets.bottom + space.xl },
         ]}
       >
+        {!embedded && wide ? (
+          <View style={{ width: '100%', maxWidth: 1120, alignSelf: 'center' }}>
+            <PageHeader
+              section="Reports"
+              title="Report"
+              accent="details"
+              lede={report?.title ?? undefined}
+              onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+              backLabel="My reports"
+              actions={[
+                ...(report?.status === 'filed'
+                  ? [{ label: 'Withdraw', icon: 'eye-off-outline' as const, onPress: handleWithdraw }]
+                  : []),
+                { label: 'Delete', icon: 'trash-outline' as const, onPress: handleDelete },
+              ]}
+            />
+          </View>
+        ) : null}
         {twoColumns ? (
           <View style={[styles.twoCol, !embedded && { width: '100%', maxWidth: 1120, alignSelf: 'center' }]}>
             <View style={styles.colLeft}>{leftSections}</View>

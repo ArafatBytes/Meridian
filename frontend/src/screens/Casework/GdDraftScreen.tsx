@@ -29,6 +29,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { printHtml } from '../../features/casework/printHtml';
 import { isWeb, useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Dialog from '../../components/Dialog';
@@ -338,15 +339,17 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
-      <View style={[styles.header, { paddingTop: insets.top + space.sm }, bodyWidth]}>
-        <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.iconButton}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>General Diary</Text>
-        <TouchableOpacity accessibilityLabel="Your GD details" onPress={() => navigation.navigate('GdProfile')} style={styles.iconButton}>
-          <Ionicons name="person-circle-outline" size={24} color={t.text} />
-        </TouchableOpacity>
-      </View>
+      {wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.sm }, bodyWidth]}>
+          <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.iconButton}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>General Diary</Text>
+          <TouchableOpacity accessibilityLabel="Your GD details" onPress={() => navigation.navigate('GdProfile')} style={styles.iconButton}>
+            <Ionicons name="person-circle-outline" size={24} color={t.text} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }, bodyWidth]}
@@ -358,6 +361,18 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
         onContentSizeChange={isWeb ? (_w, h) => { contentH.current = h; fitCheck(); } : undefined}
         keyboardShouldPersistTaps="handled"
       >
+        {wide ? (
+          <PageHeader
+            section="Reports"
+            title="General"
+            accent="Diary"
+            lede="The application in formal Bangla. Read it, approve it, then print it or take it to the thana."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            actions={[
+              { label: 'Your GD details', icon: 'person-circle-outline', onPress: () => navigation.navigate('GdProfile') },
+            ]}
+          />
+        ) : null}
         {/* The official form has an identity block above the narrative, and we
             store none of it. Saying so here — before anything is generated —
             rather than at the print button, where it arrives as a refusal. */}

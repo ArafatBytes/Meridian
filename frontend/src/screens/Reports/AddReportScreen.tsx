@@ -27,7 +27,8 @@ import { useDialog } from '../../components/useDialog';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
-import { glassSurface, lift } from '../../theme/surfaces';
+import { glassSurface, lift, webCardSurface } from '../../theme/surfaces';
+import { PageHeader } from '../../components/web/PageHeader';
 import { Aurora } from '../../components/motion';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { useLocationStore } from '../../store';
@@ -758,36 +759,41 @@ const AddReportScreen: React.FC<AddReportScreenProps> = ({ navigation }) => {
           positioned and `pointerEvents="box-none"`, so as the first child it
           sits behind the rest without touching the layout. */}
       <Aurora intensity="ambient" />
-      <ContentWidth max="form" style={wide ? { paddingTop: space.xl } : undefined}>
-      <Grad
-        colors={g.aurora}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[
-          styles.header,
-          { paddingTop: insets.top + space.lg },
-          // Web wide: the header is the top of the form card, not a full-width bar.
-          wide && { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, paddingTop: space.lg },
-        ]}>
-        <TouchableOpacity accessibilityLabel="Go back"
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color={t.onBrand} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Report Crime</Text>
-        <View style={styles.placeholder} />
-      </Grad>
-      </ContentWidth>
+      {wide ? null : (
+        <Grad
+          colors={g.aurora}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+          <TouchableOpacity accessibilityLabel="Go back"
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Ionicons name="arrow-back" size={24} color={t.onBrand} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Report Crime</Text>
+          <View style={styles.placeholder} />
+        </Grad>
+      )}
 
       <ScrollView
         style={styles.content}
         contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
       >
-        <ContentWidth
-          max="form"
-          style={wide ? [styles.formCard, { backgroundColor: t.glassFill, borderColor: t.glassBorder }] : undefined}
-        >
+        {wide ? (
+          <ContentWidth max="form">
+            <PageHeader
+              section="Reports"
+              title="Report a"
+              accent="crime"
+              lede="Pick what happened, add a photo if you have one, and mark the place. It goes on the map for other people."
+              onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+              backLabel="My reports"
+            />
+          </ContentWidth>
+        ) : null}
+        {/* Web wide: the form is one card, the redesign's card material. */}
+        <ContentWidth max="form" style={wide ? [styles.formCard, webCardSurface(t)] : undefined}>
         {/* Crime Category Selection */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Crime Category *</Text>
@@ -1343,10 +1349,6 @@ StyleSheet.create({
     },
     // Web wide: the form sits in a card under the header, centred.
     formCard: {
-      borderWidth: 1,
-      borderTopWidth: 0,
-      borderBottomLeftRadius: radius.card,
-      borderBottomRightRadius: radius.card,
       marginBottom: space.xl,
     },
     content: {

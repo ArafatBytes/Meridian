@@ -28,6 +28,8 @@ import { uploadAvatar } from '../../lib/supabase-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { ProfileStackParamList } from '../../types';
 import { useEmbedded, useBodyWidth } from './webShared';
+import { useIsWide } from '../../platform/responsive';
+import { PageHeader } from '../../components/web/PageHeader';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -48,6 +50,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { user, setUser } = useAuthStore();
   const { embedded } = useEmbedded();
   const bodyWidth = useBodyWidth('form');
+  const wide = useIsWide();
 
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -380,7 +383,19 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
           see the note in theme/surfaces.ts. */}
       {!embedded && <Aurora intensity="ambient" />}
       {/* Header. In the desktop settings pane the pane draws the title. */}
-      {!embedded && <Grad
+      {!embedded && wide ? (
+        <View style={[bodyWidth ?? { width: '100%', maxWidth: 1120, alignSelf: 'center' }, { paddingHorizontal: space.xl }]}>
+          <PageHeader
+            section="Profile"
+            title="Edit"
+            accent="profile"
+            lede="Your name, phone number and photo. Your email can't be changed."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Profile"
+          />
+        </View>
+      ) : null}
+      {!embedded && !wide && <Grad
         colors={g.aurora}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}

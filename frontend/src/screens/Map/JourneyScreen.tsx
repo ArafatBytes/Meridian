@@ -45,7 +45,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '../../components/motion';
 import { AndroidOnlyNote } from '../../components/web/AndroidOnlyNote';
-import { ContentWidth } from '../../platform';
+import { ContentWidth, useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
@@ -67,6 +68,7 @@ const JourneyScreen: React.FC = () => {
   const styles = useStyles(makeStyles);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const wide = useIsWide();
 
   const journey = useJourney();
   const [answerFailed, setAnswerFailed] = useState(false);
@@ -92,18 +94,31 @@ const JourneyScreen: React.FC = () => {
           translucent over -- see theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
 
-      <ContentWidth max="form" style={styles.header}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>This journey</Text>
-        <View style={{ width: 24 }} />
-      </ContentWidth>
+      {wide ? (
+        <ContentWidth max="form" style={{ paddingHorizontal: space.xl }}>
+          <PageHeader
+            section="Map"
+            title="This"
+            accent="journey"
+            lede="Your check-ins, who has been told, and what happens next."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Map"
+          />
+        </ContentWidth>
+      ) : (
+        <ContentWidth max="form" style={styles.header}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>This journey</Text>
+          <View style={{ width: 24 }} />
+        </ContentWidth>
+      )}
 
       {journey.loading && (
         <View style={styles.centre}>

@@ -56,6 +56,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capabilities } from '../../platform/capabilities';
 import { useIsWide } from '../../platform/responsive';
 import { canWebShare, copyText, useEmbedded, webShare } from './webShared';
+import { PageHeader } from '../../components/web/PageHeader';
 import { pickWebContact } from './webContacts';
 
 type EmergencyContactsScreenNavigationProp = NativeStackNavigationProp<
@@ -643,7 +644,19 @@ ${message}`,
           see the note in theme/surfaces.ts. */}
       {!embedded && <Aurora intensity="ambient" />}
       {/* Header. In the desktop settings pane the pane draws the title. */}
-      {!embedded && (
+      {!embedded && wide ? (
+        <View style={[{ width: '100%', maxWidth: 1120, alignSelf: 'center' }, { paddingHorizontal: space.xl }]}>
+          <PageHeader
+            section="Profile"
+            title="Emergency"
+            accent="contacts"
+            lede="Who an SOS reaches: by email always, and by SMS once they join the SMS Safety Net."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Profile"
+          />
+        </View>
+      ) : null}
+      {!embedded && !wide && (
         <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
           <TouchableOpacity accessibilityLabel="Go back"
             style={styles.backButton}

@@ -47,6 +47,7 @@ import RouteComparisonCard from '../../components/RouteComparisonCard';
 import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
 import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
+import { PageHeader } from '../../components/web/PageHeader';
 import { AndroidOnlyNote } from '../../components/web/AndroidOnlyNote';
 import { isWeb, useIsWide } from '../../platform';
 import PlaceSearch from '../../components/PlaceSearch';
@@ -3024,7 +3025,15 @@ const MapScreen: React.FC<Props> = ({ navigation }) => {
         {panelOpen && (
           <View style={[styles.panel, { width: panelWidth }]}>
             <View style={styles.panelHeader}>
-              <Text style={styles.panelTitle}>Map</Text>
+              <View style={styles.panelHeading}>
+                <PageHeader
+                  compact
+                  index="02"
+                  title="Live"
+                  accent="map"
+                  lede="Risk around Dhaka, from the news and from people's reports."
+                />
+              </View>
               <Pressable
                 onPress={() => setPanelOpen(false)}
                 accessibilityRole="button"
@@ -3528,13 +3537,13 @@ StyleSheet.create({
     },
     panelHeader: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       justifyContent: 'space-between',
       paddingHorizontal: space.lg,
       paddingTop: space.lg,
       paddingBottom: space.sm,
     },
-    panelTitle: { ...type.title, color: t.text },
+    panelHeading: { flex: 1, minWidth: 0 },
     panelToggle: {
       width: 32,
       height: 32,

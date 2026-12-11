@@ -51,6 +51,8 @@ import { hotWordProblem } from '../../features/voice/hotwords';
 import { dictateOnce } from '../../features/voice/dictate';
 import AndroidOnlyNote from '../../components/web/AndroidOnlyNote';
 import { useBodyWidth, useEmbedded } from './webShared';
+import { useIsWide } from '../../platform/responsive';
+import { PageHeader } from '../../components/web/PageHeader';
 import { dictateOnceWeb, webSpeechSupported } from './webDictate';
 
 type SOSHotWordsScreenNavigationProp = NativeStackNavigationProp<
@@ -69,6 +71,7 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { embedded } = useEmbedded();
   const bodyWidth = useBodyWidth('form');
+  const wide = useIsWide();
   const isWeb = Platform.OS === 'web';
   const canDictate = !isWeb || webSpeechSupported();
   const [hotWords, setHotWords] = useState<SOSHotWord[]>([]);
@@ -271,7 +274,19 @@ const SOSHotWordsScreen: React.FC<Props> = ({ navigation }) => {
           sits behind the rest without touching the layout. */}
       {!embedded && <Aurora intensity="ambient" />}
       {/* Header with Back Button. The desktop settings pane draws its own. */}
-      {!embedded && (
+      {!embedded && wide ? (
+        <View style={[bodyWidth ?? { width: '100%', maxWidth: 1120, alignSelf: 'center' }, { paddingHorizontal: space.xl }]}>
+          <PageHeader
+            section="Profile"
+            title="SOS hot"
+            accent="words"
+            lede="Phrases that start an SOS when Guardian hears you shout them."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Profile"
+          />
+        </View>
+      ) : null}
+      {!embedded && !wide && (
         <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
           <TouchableOpacity accessibilityLabel="Go back"
             style={styles.backButton}

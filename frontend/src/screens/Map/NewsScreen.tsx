@@ -53,6 +53,7 @@ import {
 import { windowText } from '../../features/risk/scheduled';
 import { DEFAULT_MAP_REGION } from '../../constants';
 import { ContentWidth, useIsWide, useIsDesktop } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import { useTabBarClearance } from '../../navigation/metrics';
 
 type Tab = 'today' | 'tomorrow';
@@ -286,22 +287,37 @@ const NewsScreen: React.FC = () => {
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
       <ContentWidth max="wide" style={wide ? styles.wideShell : undefined}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>What we read</Text>
-        <View style={{ width: 24 }} />
-      </View>
+      {wide ? (
+        <View style={{ paddingHorizontal: space.xl }}>
+          <PageHeader
+            section="Map"
+            title="What we"
+            accent="read"
+            lede={ingestionLine(ingestion)}
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Map"
+          />
+        </View>
+      ) : (
+        <>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
+              <Ionicons name="arrow-back" size={24} color={t.text} />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>What we read</Text>
+            <View style={{ width: 24 }} />
+          </View>
 
-      {/* The pipeline's own numbers, not a summary of this list. On a day when
-          ingestion did nothing, this line is how you find that out in one glance. */}
-      <View style={styles.statusBar}>
-        <Ionicons name="pulse-outline" size={14} color={t.textSoft} />
-        <Text style={styles.statusText} numberOfLines={2}>
-          {ingestionLine(ingestion)}
-        </Text>
-      </View>
+          {/* The pipeline's own numbers, not a summary of this list. On a day when
+              ingestion did nothing, this line is how you find that out in one glance. */}
+          <View style={styles.statusBar}>
+            <Ionicons name="pulse-outline" size={14} color={t.textSoft} />
+            <Text style={styles.statusText} numberOfLines={2}>
+              {ingestionLine(ingestion)}
+            </Text>
+          </View>
+        </>
+      )}
 
       <View style={styles.tabs}>
         {(

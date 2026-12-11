@@ -56,6 +56,7 @@ import { Aurora } from '../../components/motion';
 import { radius, space, type } from '../../theme/type';
 import type { ProfileStackParamList } from '../../types';
 import { isWeb, useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import {
   STATE_LABELS,
   describeAge,
@@ -151,13 +152,15 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
       {/* `glassSurface` is a translucent fill and needs something to be
           translucent over — see theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
-      <View style={[styles.header, { paddingTop: insets.top + space.lg }, bodyWidth]}>
-        <TouchableOpacity accessibilityLabel="Go back" style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>System status</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+      {wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.lg }, bodyWidth]}>
+          <TouchableOpacity accessibilityLabel="Go back" style={styles.backButton} onPress={() => navigation.goBack()}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>System status</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={[{ paddingBottom: insets.bottom + space.huge }, bodyWidth]}
@@ -171,6 +174,18 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
           />
         }
       >
+        {wide ? (
+          <View style={{ marginHorizontal: space.xl }}>
+            <PageHeader
+              section="Profile"
+              title="System"
+              accent="status"
+              lede="When each agent last ran, and whether a failure affects what you see."
+              onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+              backLabel="Profile"
+            />
+          </View>
+        ) : null}
         <Text style={styles.intro}>
           Meridian runs several background parts that keep your map current. This page says whether
           each one is working, so you are never guessing whether a quiet map means a quiet city.

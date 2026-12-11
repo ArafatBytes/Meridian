@@ -46,6 +46,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useAnimatedValue } from './useAnimatedValue';
 import { BlurBackdrop, BlurTargetProvider } from './BlurTarget';
+import { useIsWide } from '../../platform/responsive';
+import { WebBackdrop } from '../web/WebBackdrop';
 
 // @ts-ignore - LinearGradient's generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -130,6 +132,24 @@ export const Aurora: React.FC<AuroraProps> = ({
       },
     ];
   }, [t.auroraStops, mode, intensity]);
+
+  // Wide web screens get the redesign's backdrop (Home's glow and contour
+  // lines on the page colour) instead of the drifting blobs, so every page
+  // sits on the same surface as the dashboard. Phone width and native keep the
+  // blobs (`useIsWide()` is always false on native).
+  const wide = useIsWide();
+  if (wide) {
+    return (
+      <BlurTargetProvider>
+        <View style={[styles.fill, { backgroundColor: t.bg }, style]} pointerEvents="box-none">
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <WebBackdrop />
+          </View>
+          {children}
+        </View>
+      </BlurTargetProvider>
+    );
+  }
 
   return (
     // The provider renders no view of its own, so it cannot become an ancestor

@@ -40,6 +40,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { useTheme } from '../../theme/ThemeProvider';
 import { useBlurProps, useHasBlur } from './BlurTarget';
+import { useIsWide } from '../../platform/responsive';
+import { lineStrong } from '../../theme/surfaces';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -114,6 +116,34 @@ export const Glass: React.FC<GlassProps> = ({
   const hasBlur = useHasBlur();
   const r = radiusProp ?? radius.card;
   const pad = padding ?? space.lg;
+  // On wide web screens a pane is the redesign's card, not glass: an opaque
+  // surface, a control-strength border and a soft drop shadow, the same as the
+  // Home dashboard's cards. Glass there was frosting a flat page colour, which
+  // reads as a grey box rather than a material. Phone width and native are
+  // unchanged (`useIsWide()` is always false on native).
+  const webCard = useIsWide();
+  if (webCard) {
+    return (
+      <View
+        style={[
+          {
+            borderRadius: Math.min(r, 18),
+            borderWidth: 1,
+            borderColor: lineStrong(t),
+            backgroundColor: opaque ? t.surfaceRaised : t.surface,
+            overflow: 'hidden',
+            boxShadow: [
+              { offsetX: 0, offsetY: 1, blurRadius: 2, color: t.line },
+              { offsetX: 0, offsetY: 14, blurRadius: 30, spreadDistance: -18, color: t.shadow },
+            ],
+          },
+          style,
+        ]}
+      >
+        <View style={[{ padding: pad }, contentStyle]}>{children}</View>
+      </View>
+    );
+  }
 
   const shell: ViewStyle = {
     borderRadius: r,
