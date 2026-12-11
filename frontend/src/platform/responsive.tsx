@@ -19,8 +19,15 @@ export const isWeb = Platform.OS === 'web';
 
 export const BREAKPOINTS = { tablet: 640, desktop: 1024 } as const;
 
-/** Width of the web sidebar on tablet and desktop. Content starts after it. */
-export const SIDEBAR_WIDTH = { tablet: 84, desktop: 248 } as const;
+/**
+ * Space the page reserves for the web sidebar on tablet and desktop. Content
+ * starts after it.
+ *
+ * The sidebar floats 12 px from the edge and is 72 px wide while collapsed, so
+ * 12 + 72 + 12. When the pointer is over it, it widens **over** the page
+ * instead of pushing it, so this does not change (see `Sidebar.web.tsx`).
+ */
+export const SIDEBAR_WIDTH = { tablet: 96, desktop: 96 } as const;
 
 /** Readable widths for centred content on wide screens. */
 export const CONTENT_MAX = { form: 560, page: 1120, wide: 1360 } as const;
