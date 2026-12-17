@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/assets/meridian-logo.jpeg" alt="Meridian logo: a compass star inside a blue and green ring" width="120">
+<img src="frontend/assets/meridian-logo.png" alt="Meridian logo: a faceted needle pointing north inside a thin ring, on a navy tile" width="120">
 
 # Meridian
 
@@ -53,9 +53,9 @@ Smart Society & Public Services. See
 
 <div align="center">
 
-### [⬇&nbsp; Download Meridian for Android](https://expo.dev/artifacts/eas/S3LluEatUk8M7JtWYEyuJWunCKhBBGo9_Nuo5icW4UE.apk)
+### [⬇&nbsp; Download Meridian for Android](https://meridian-backend.duckdns.org/download/meridian.apk)
 
-<sub><b>APK · 117 MB · Android</b> — no Play Store, no account, no device registration</sub>
+<sub><b>APK · 122 MB · Android</b> — no Play Store, no account, no device registration</sub>
 
 </div>
 
@@ -67,9 +67,9 @@ Nothing needs configuring. The build ships pointed at our live backend, so the D
 risk surface is already on the map when you sign up — everything in the film below
 is running against the same deployment you get.
 
-The [build page](https://expo.dev/accounts/warfather0991/projects/Meridian/builds/78d7ce46-9348-4872-9be8-cc7fc84cc447) always carries the
-current APK and a QR code for it, which is the link to use if the direct download
-above ever goes stale.
+The link always serves the newest build (`frontend/scripts/build-apk.sh --publish`
+replaces it in place). If you installed an older build from Expo, uninstall it first:
+this one is signed with a different key, so Android won't install it over the top.
 
 ---
 
