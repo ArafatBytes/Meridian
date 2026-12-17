@@ -136,13 +136,6 @@ const LoadingScreen: React.FC = () => {
     outputRange: ['0deg', '360deg'],
   });
 
-  // Left alone, the ring and satellites centre on the whole content block (the
-  // icon plus the title), so the ring cuts through the text and sits below the
-  // shield. Pin them to the icon instead: its centre is 60 px down the block.
-  // This was web-only once; the phone needs it just the same.
-  const pinRing = { top: -40, left: '50%' as const, marginLeft: -100 };
-  const pinSatellites = { top: -80, left: '50%' as const, marginLeft: -140 };
-
   return (
     <GradientView
       colors={g.aurora}
@@ -151,41 +144,42 @@ const LoadingScreen: React.FC = () => {
       end={{ x: 1, y: 1 }}
     >
       <Animated.View style={[styles.content, { opacity: fade, transform: [{ scale }] }]}>
-        {/* Rotating outer ring. */}
-        <Animated.View style={[styles.outerRing, pinRing, { transform: [{ rotate: spin }] }]}>
-          <View style={styles.ring} />
-        </Animated.View>
+        {/* One fixed 280 x 280 stage: the shield in the middle, the ring and the
+            satellites positioned in plain numbers around it. No percentages or
+            negative margins, which the phone and the browser place differently
+            (the ring once sat below the shield on Android, then to its right). */}
+        <View style={styles.stage}>
+          {/* Rotating outer ring. */}
+          <Animated.View style={[styles.outerRing, { transform: [{ rotate: spin }] }]}>
+            <View style={styles.ring} />
+          </Animated.View>
 
-        {/* Pulsing shield. */}
-        <Animated.View
-          style={[
-            styles.iconContainer,
-            { marginBottom: space.xl, transform: [{ scale: pulse }] },
-          ]}
-        >
-          <MaterialCommunityIcons name="shield-check" size={80} color="#FFFFFF" />
-        </Animated.View>
+          {/* Pulsing shield. */}
+          <Animated.View style={[styles.iconContainer, { transform: [{ scale: pulse }] }]}>
+            <MaterialCommunityIcons name="shield-check" size={80} color="#FFFFFF" />
+          </Animated.View>
 
-        {/* The four satellites, at fixed angles — the rigid part of the grammar. */}
-        <View style={[styles.satellites, pinSatellites]} pointerEvents="none">
-          {SATELLITES.map((satellite) => (
-            <Animated.View
-              key={satellite.key}
-              style={[styles.satellite, styles[satellite.style], { opacity: fade }]}
-            >
-              {satellite.render === 'map-marker-alert' ? (
-                <MaterialCommunityIcons name="map-marker-alert" size={24} color="#FFFFFF" />
-              ) : (
-                <Ionicons name={satellite.render as never} size={24} color="#FFFFFF" />
-              )}
-            </Animated.View>
-          ))}
+          {/* The four satellites, at fixed angles — the rigid part of the grammar. */}
+          <View style={styles.satellites} pointerEvents="none">
+            {SATELLITES.map((satellite) => (
+              <Animated.View
+                key={satellite.key}
+                style={[styles.satellite, styles[satellite.style], { opacity: fade }]}
+              >
+                {satellite.render === 'map-marker-alert' ? (
+                  <MaterialCommunityIcons name="map-marker-alert" size={24} color="#FFFFFF" />
+                ) : (
+                  <Ionicons name={satellite.render as never} size={24} color="#FFFFFF" />
+                )}
+              </Animated.View>
+            ))}
+          </View>
         </View>
 
         <Animated.View
           style={[
             styles.textContainer,
-            { marginTop: space.xxl, opacity: fade, transform: [{ translateY: slide }] },
+            { marginTop: space.lg, opacity: fade, transform: [{ translateY: slide }] },
           ]}
         >
           <Text style={[type.hero, onGradient, styles.title]}>Meridian</Text>
@@ -245,8 +239,12 @@ function shiftedOpacity(index: number): number[] {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { alignItems: 'center', justifyContent: 'center' },
+  // STAGE = 280. Ring 200 and icon 120 centred in it; satellites 48 on its edges.
+  stage: { width: 280, height: 280, alignItems: 'center', justifyContent: 'center' },
   outerRing: {
     position: 'absolute',
+    top: 40,
+    left: 40,
     width: 200,
     height: 200,
     justifyContent: 'center',
@@ -269,7 +267,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  satellites: { position: 'absolute', width: 280, height: 280 },
+  satellites: { position: 'absolute', top: 0, left: 0, width: 280, height: 280 },
   satellite: {
     position: 'absolute',
     width: 48,
@@ -279,10 +277,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  satTop: { top: 0, left: '50%', marginLeft: -24 },
-  satRight: { right: 0, top: '50%', marginTop: -24 },
-  satBottom: { bottom: 0, left: '50%', marginLeft: -24 },
-  satLeft: { left: 0, top: '50%', marginTop: -24 },
+  satTop: { top: 0, left: 116 },
+  satRight: { top: 116, right: 0 },
+  satBottom: { bottom: 0, left: 116 },
+  satLeft: { top: 116, left: 0 },
   textContainer: { alignItems: 'center' },
   title: { color: '#FFFFFF' },
   subtitle: { color: 'rgba(255, 255, 255, 0.92)', textAlign: 'center' },
