@@ -10,22 +10,23 @@
 import React from 'react';
 import {
   KeyboardAvoidingView,
+  Linking,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { MeridianMark } from '../../components/MeridianMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../../theme/ThemeProvider';
 import { Aurora, Glass, Reveal, ThemeToggle } from '../../components/motion';
 import { isWeb, useBreakpoint } from '../../platform/responsive';
+import { ANDROID_APP_URL } from '../../platform/links';
 
-// @ts-ignore - generated types fight `style` in this RN version
-const Grad = LinearGradient as any;
 
 /**
  * Input props that only matter in a browser: autofill hints for password
@@ -62,19 +63,23 @@ interface Props {
 }
 
 const BrandMark: React.FC<{ size: number }> = ({ size }) => {
-  const { g, radius } = useTheme();
+  const { radius } = useTheme();
+  return <MeridianMark size={size} radius={size > 48 ? radius.card : radius.md} />;
+};
+
+/** Web only: a quiet link to the APK under the form. */
+const GetAndroidApp: React.FC = () => {
+  const { t, type, space } = useTheme();
+  if (!isWeb) return null;
   return (
-    <Grad
-      colors={g.aurora}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[
-        styles.mark,
-        { width: size, height: size, borderRadius: size > 48 ? radius.card : radius.md },
-      ]}
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => Linking.openURL(ANDROID_APP_URL)}
+      style={[styles.row, { marginTop: space.lg, justifyContent: 'center' }]}
     >
-      <Ionicons name="shield-checkmark" size={size * 0.5} color="#FFFFFF" />
-    </Grad>
+      <Ionicons name="logo-android" size={16} color={t.brandStrong} />
+      <Text style={[type.small, { color: t.brandStrong, marginLeft: 6 }]}>Get the Android app</Text>
+    </Pressable>
   );
 };
 
@@ -168,6 +173,7 @@ export const AuthShell: React.FC<Props> = ({ title, subtitle, children, footer }
             </Reveal>
             <Reveal index={2}>
               <View style={{ marginTop: space.xl, alignItems: 'center' }}>{footer}</View>
+              <GetAndroidApp />
             </Reveal>
           </ScrollView>
         </View>
@@ -219,6 +225,7 @@ export const AuthShell: React.FC<Props> = ({ title, subtitle, children, footer }
 
             <Reveal index={2}>
               <View style={{ marginTop: space.xl, alignItems: 'center' }}>{footer}</View>
+              <GetAndroidApp />
             </Reveal>
           </View>
         </ScrollView>
@@ -235,7 +242,6 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, justifyContent: 'center' },
   tabletColumn: { width: '100%', maxWidth: 480, alignSelf: 'center' },
   brand: { alignItems: 'center' },
-  mark: { alignItems: 'center', justifyContent: 'center' },
   brandPanel: { flex: 1.15 },
   brandInner: { flex: 1, justifyContent: 'space-between' },
   pitch: { flex: 1, justifyContent: 'center', paddingVertical: 32 },
