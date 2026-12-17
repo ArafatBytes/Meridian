@@ -40,7 +40,11 @@ export const useEmbedded = (): EmbeddedValue => useContext(EmbeddedContext);
  */
 export function useBodyWidth(max: keyof typeof CONTENT_MAX = 'form'): ViewStyle | undefined {
   const wide = useIsWide();
+  const { embedded } = useEmbedded();
   if (!wide) return undefined;
+  // In the desktop Profile pane the body hangs from the pane's title on the
+  // left, a little wider than a lone form, rather than floating in the middle.
+  if (embedded) return { width: '100%', maxWidth: Math.max(CONTENT_MAX[max], 720), alignSelf: 'flex-start' };
   return { width: '100%', maxWidth: CONTENT_MAX[max], alignSelf: 'center' };
 }
 

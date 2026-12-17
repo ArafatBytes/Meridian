@@ -52,7 +52,7 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -70,8 +70,8 @@ import {
   ThemeChoice,
 } from '../../components/motion';
 import { useTabBarClearance } from '../../navigation/metrics';
-import { useIsDesktop } from '../../platform/responsive';
-import { webCardSurface } from '../../theme/surfaces';
+import { ANDROID_APP_URL } from '../../platform/links';
+import { ContentWidth, useIsDesktop, useIsWide } from '../../platform/responsive';
 import { PageHeader } from '../../components/web/PageHeader';
 import { useAuthStore } from '../../store';
 import { ProfileStackParamList } from '../../types';
@@ -81,6 +81,8 @@ import SmsSafetyNetScreen from './SmsSafetyNetScreen';
 import SOSHistoryScreen from './SOSHistoryScreen';
 import SOSHotWordsScreen from './SOSHotWordsScreen';
 import { EmbeddedContext, SectionKey } from './webShared';
+import { PaneReveal, ProfileMenu } from './ProfileMenu';
+import type { ProfileMenuGroup } from './profileMenu.types';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -123,6 +125,7 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const desktop = useIsDesktop();
+  const wide = useIsWide();
   const [section, setSection] = React.useState<SectionKey>('EditProfile');
 
   const dialog = useDialog();
@@ -234,6 +237,20 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
       hint: 'Is your map up to date',
       onPress: () => navigation.navigate('SystemStatus'),
     },
+    // Web only: the protections that need the phone (zone alerts with the app
+    // closed, voice and shake SOS) come with the Android app.
+    ...(Platform.OS === 'web'
+      ? [
+          {
+            icon: 'logo-android',
+            title: 'Get the Android app',
+            hint: 'Always-on protection, even with the browser closed',
+            onPress: () => {
+              Linking.openURL(ANDROID_APP_URL);
+            },
+          } satisfies MenuItem,
+        ]
+      : []),
   ];
 
   if (desktop) {
@@ -250,6 +267,42 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
           navigation={navigation}
           onLogout={handleLogout}
         />
+        <Dialog {...dialog.props} />
+      </Aurora>
+    );
+  }
+
+  // Tablet web: the redesign's page, not the phone's gradient header. Every row
+  // pushes its screen, exactly as on the phone.
+  if (wide) {
+    return (
+      <Aurora intensity="ambient" style={styles.fill}>
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={{ paddingBottom: space.xxl }}
+          showsVerticalScrollIndicator={false}
+        >
+          <ContentWidth max="page" style={{ paddingHorizontal: space.xl }}>
+            <PageHeader
+              section="Profile"
+              index="04"
+              title="Your"
+              accent="profile"
+              lede={PROFILE_LEDE}
+              actions={[{ label: 'Log out', icon: 'log-out-outline', onPress: handleLogout }]}
+            />
+            <ProfileMenu
+              layout="grid"
+              user={user}
+              groups={[
+                { title: 'Account', sub: 'Who you are, and who an SOS reaches', items: account.map(toMenuItem()) },
+                { title: 'Safety', sub: 'What Meridian does for you', items: safety.map(toMenuItem()) },
+              ]}
+              appearance={<ThemeChoice />}
+              version={APP_VERSION}
+            />
+          </ContentWidth>
+        </ScrollView>
         <Dialog {...dialog.props} />
       </Aurora>
     );
@@ -365,6 +418,25 @@ const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   );
 };
 
+const APP_VERSION = 'Meridian v1.0.0';
+const PROFILE_LEDE =
+  'Your account, the people an SOS reaches, and the protections that run for you.';
+
+/**
+ * A ProfileScreen row as the web menu draws it. On desktop `selected` marks the
+ * section in the pane and `press` opens it there; rows with no `section` open a
+ * page of their own and say so with an outward arrow.
+ */
+function toMenuItem(selected?: SectionKey, press?: (item: MenuItem) => void) {
+  return (item: MenuItem) => ({
+    icon: item.icon,
+    title: item.title,
+    hint: item.hint,
+    selected: selected !== undefined && item.section === selected,
+    opensPage: selected !== undefined && !item.section,
+    onPress: press ? () => press(item) : item.onPress,
+  });
+}
 
 /**
  * Desktop web: a settings page. Left, who you are and the list of sections;
@@ -379,7 +451,6 @@ const DesktopSettings: React.FC<{
   navigation: any;
   onLogout: () => void;
 }> = ({ user, groups, section, setSection, navigation, onLogout }) => {
-  const { t, g, type, space, radius } = useTheme();
   const Active = SECTION_SCREENS[section];
   const allItems = groups.flatMap(x => x.items);
   const activeItem = allItems.find(i => i.section === section);
@@ -397,82 +468,31 @@ const DesktopSettings: React.FC<{
           index="04"
           title="Your"
           accent="profile"
-          lede={[user?.name, user?.email, user?.phone || 'No phone number'].filter(Boolean).join('  ·  ')}
+          lede={PROFILE_LEDE}
           actions={[{ label: 'Log out', icon: 'log-out-outline', onPress: onLogout }]}
         />
       </View>
       <View style={styles.deskInner}>
         <ScrollView
           style={styles.deskSide}
-          contentContainerStyle={{ paddingBottom: space.xl }}
+          contentContainerStyle={styles.deskSideInner}
           showsVerticalScrollIndicator={false}
         >
-
-          {groups.map((group, gi) => (
-            <View key={group.title} style={{ marginTop: gi === 0 ? 0 : space.lg }}>
-              <Text style={[type.overline, styles.overline, styles.deskOverline, { color: t.textFaint }]}>
-                {group.title}
-              </Text>
-              {group.items.map(item => {
-                const selected = item.section === section;
-                return (
-                  <Pressable
-                    key={item.title}
-                    accessibilityRole="button"
-                    accessibilityLabel={item.title}
-                    accessibilityState={{ selected }}
-                    onPress={() => (item.section ? setSection(item.section) : item.onPress())}
-                    style={({ hovered, focused }: any) => [
-                      styles.deskRow,
-                      {
-                        borderRadius: radius.md,
-                        backgroundColor: selected
-                          ? t.brandSoft
-                          : hovered
-                            ? t.fillSoft
-                            : 'transparent',
-                        borderColor: focused ? t.brand : 'transparent',
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={item.icon}
-                      size={19}
-                      color={selected ? t.brand : t.textSoft}
-                    />
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        type.body,
-                        { flex: 1, color: selected ? t.brand : t.text, fontWeight: selected ? '600' : '400' },
-                      ]}
-                    >
-                      {item.title}
-                    </Text>
-                    {item.section ? null : (
-                      <Ionicons name="open-outline" size={15} color={t.textFaint} />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
-
-          <View style={{ marginTop: space.lg }}>
-            <Text style={[type.overline, styles.overline, styles.deskOverline, { color: t.textFaint }]}>
-              Appearance
-            </Text>
-            <View style={[styles.deskTheme, { borderColor: t.line, borderRadius: radius.md }]}>
-              <ThemeChoice />
-            </View>
-          </View>
-
-          <Text style={[type.caption, { color: t.textFaint, marginTop: space.md, marginLeft: 12 }]}>
-            Meridian v1.0.0
-          </Text>
+          <ProfileMenu
+            layout="rail"
+            user={user}
+            groups={groups.map((group): ProfileMenuGroup => ({
+              title: group.title,
+              items: group.items.map(
+                toMenuItem(section, item => (item.section ? setSection(item.section) : item.onPress())),
+              ),
+            }))}
+            appearance={<ThemeChoice />}
+            version={APP_VERSION}
+          />
         </ScrollView>
 
-        <View style={[styles.deskPane, webCardSurface(t)]}>
+        <View style={styles.deskPane}>
           <View style={styles.deskPaneHead}>
             <PageHeader
               compact
@@ -483,7 +503,9 @@ const DesktopSettings: React.FC<{
           </View>
           <View style={styles.fill}>
             <EmbeddedContext.Provider value={ctx}>
-              <Active key={section} navigation={navigation} />
+              <PaneReveal key={section}>
+                <Active navigation={navigation} />
+              </PaneReveal>
             </EmbeddedContext.Provider>
           </View>
         </View>
@@ -567,19 +589,13 @@ const styles = StyleSheet.create({
     maxWidth: 1360,
     alignSelf: 'center',
   },
-  deskSide: { width: 300, flexGrow: 0, flexShrink: 0 },
-  deskOverline: { marginBottom: 6, marginLeft: 12 },
-  deskRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-  },
-  deskTheme: { borderWidth: StyleSheet.hairlineWidth, padding: 12 },
-  deskPane: { flex: 1, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', minWidth: 0 },
-  deskPaneHead: { paddingHorizontal: 28, paddingTop: 24 },
+  deskSide: { width: 340, flexGrow: 0, flexShrink: 0 },
+  deskSideInner: { paddingTop: 2, paddingHorizontal: 4, paddingBottom: 24 },
+  // No card behind the pane: the section sits on the page backdrop like every
+  // other tab, and its own cards carry the surfaces. The head is inset by the
+  // sections' body padding (space.xl) so the title lines up with the content.
+  deskPane: { flex: 1, minWidth: 0 },
+  deskPaneHead: { paddingHorizontal: 24, paddingTop: 2 },
   header: { alignItems: 'center', paddingHorizontal: 24 },
   avatarRing: {
     width: 96,
