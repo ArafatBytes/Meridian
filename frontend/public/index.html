@@ -10,8 +10,8 @@
 
     <!-- Installable app -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#F6F9FC" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#070B14" media="(prefers-color-scheme: dark)" />
+    <!-- Light by default; the app repaints itself if the person chose dark. -->
+    <meta name="theme-color" content="#F6F9FC" />
     <meta name="color-scheme" content="light dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -50,7 +50,6 @@
     <style id="meridian-boot">
       /* The page behind the app before it has drawn, so it never flashes white in dark mode. */
       body { margin: 0; background: #F6F9FC; }
-      @media (prefers-color-scheme: dark) { body { background: #070B14; color: #E6EDF7; } }
       #meridian-noscript { font: 16px/1.5 system-ui, sans-serif; padding: 24px; max-width: 480px; margin: 0 auto; }
     </style>
   </head>
