@@ -32,7 +32,6 @@ import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, Dimensions, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { MeridianMark } from '../../components/MeridianMark';
 
 import { useTheme } from '../../theme/ThemeProvider';
 import { onGradient } from '../../theme/type';
@@ -158,14 +157,14 @@ const LoadingScreen: React.FC = () => {
           <View style={styles.ring} />
         </Animated.View>
 
-        {/* The Meridian mark, pulsing. */}
+        {/* Pulsing shield. */}
         <Animated.View
           style={[
             styles.iconContainer,
             { marginBottom: space.xl, transform: [{ scale: pulse }] },
           ]}
         >
-          <MeridianMark size={84} radius={22} />
+          <MaterialCommunityIcons name="shield-check" size={80} color="#FFFFFF" />
         </Animated.View>
 
         {/* The four satellites, at fixed angles — the rigid part of the grammar. */}
