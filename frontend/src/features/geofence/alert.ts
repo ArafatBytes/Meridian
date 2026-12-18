@@ -30,9 +30,6 @@
  */
 
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
-
-import { ALERT_CHANNELS } from '../alerts/channels';
 import type { ZoneMeta } from './zones';
 
 /**
@@ -109,6 +106,18 @@ export function composeZoneAlert(meta: ZoneMeta): ZoneAlertText {
  */
 export async function presentZoneAlert(meta: ZoneMeta): Promise<void> {
   const { title, body } = composeZoneAlert(meta);
+  if (Platform.OS === 'web') {
+    // No scheduled notifications in a browser: a page notification while the
+    // tab is open, if the user allowed them. The alert log records it either way.
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification(title, { body, tag: `zone-${meta.flagId}` });
+    }
+    return;
+  }
+  // Loaded here, not at the top: expo-notifications logs a push-token warning
+  // the moment it is imported in a browser, and the web branch above never needs it.
+  const Notifications: typeof import('expo-notifications') = require('expo-notifications');
+  const { ALERT_CHANNELS }: typeof import('../alerts/channels') = require('../alerts/channels');
   await Notifications.scheduleNotificationAsync({
     content: {
       title,

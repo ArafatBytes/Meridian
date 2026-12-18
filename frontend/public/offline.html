@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>You're offline - Meridian</title>
+    <meta name="theme-color" content="#F6F9FC" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+             font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #F6F9FC; color: #0B1220; }
+      main { max-width: 420px; padding: 32px 24px; text-align: center; }
+      img { width: 72px; height: 72px; border-radius: 16px; }
+      h1 { font-size: 22px; margin: 20px 0 8px; }
+      p { margin: 0 0 12px; color: #4A5568; }
+      button { margin-top: 8px; padding: 12px 20px; border: 0; border-radius: 12px; background: #0EA5E9;
+               color: #fff; font: 600 16px system-ui, sans-serif; cursor: pointer; }
+      button:hover { opacity: .9; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #070B14; color: #E6EDF7; } p { color: #9AA8BD; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" />
+      <h1>You're offline</h1>
+      <p>Meridian can't reach the internet right now, and this device hasn't opened the app online yet, so there is nothing saved to show.</p>
+      <p>If this is an emergency, call 999.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+    <script>
+      // Come back by itself when the connection returns.
+      window.addEventListener('online', function () { location.reload(); });
+    </script>
+  </body>
+</html>

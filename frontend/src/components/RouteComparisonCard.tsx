@@ -71,6 +71,8 @@ export interface RouteComparisonCardProps {
   selectedIndex: number;
   onSelect: (index: number) => void;
   bottomInset: number;
+  /** Web side panel: sit in the flow of the panel instead of floating over the map. */
+  inline?: boolean;
   /**
    * The tallest the expanded card may be, in points. Omitted falls back to a
    * percentage.
@@ -126,6 +128,7 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
   selectedIndex,
   onSelect,
   bottomInset,
+  inline,
   maxHeight,
   onStart,
 }) => {
@@ -164,7 +167,7 @@ export const RouteComparisonCard: React.FC<RouteComparisonCardProps> = ({
 
   return (
     <Glass
-      style={[
+      style={inline ? styles.cardInline : [
         styles.card,
         // A measured cap when the screen supplies one, the old percentage when it
         // does not. Collapsed keeps its percentage either way: it is short enough
@@ -522,6 +525,7 @@ StyleSheet.create({
     // placement only. The two height caps are the whole point of the rework:
     // collapsed leaves two thirds of the map visible, expanded is a sheet.
     card: { position: 'absolute', left: space.lg, right: space.lg },
+    cardInline: { alignSelf: 'stretch' },
     // The cap goes on the SHELL, not on the inner content box. A percentage
     // resolves against the parent's definite height, and the shell is
     // absolutely positioned with an auto height — so `maxHeight: '34%'` on a

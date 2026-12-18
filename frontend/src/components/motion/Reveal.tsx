@@ -154,6 +154,16 @@ export const Pressable3D: React.FC<Pressable3DProps> = ({
   accessibilityLabel,
 }) => {
   const press = useAnimatedValue(0);
+  // Web only: a pointer can hover, a finger cannot. Lifts the surface a touch.
+  const [hovered, setHovered] = React.useState(false);
+  const webHover: any =
+    Platform.OS === 'web'
+      ? {
+          filter: hovered && !disabled ? 'brightness(1.03)' : 'none',
+          transitionProperty: 'filter',
+          transitionDuration: '160ms',
+        }
+      : null;
 
   const animateTo = (value: number) =>
     Animated.spring(press, {
@@ -181,10 +191,13 @@ export const Pressable3D: React.FC<Pressable3DProps> = ({
       onPressOut={() => animateTo(0)}
       onPress={onPress}
       onLongPress={onLongPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
     >
       <Animated.View
         style={[
           style,
+          webHover,
           {
             opacity: disabled ? 0.5 : 1,
             transform: [

@@ -13,7 +13,7 @@
  * that has since changed, fails server-side with this screen's cooperation or
  * without it.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -27,7 +27,9 @@ import {
   View,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import * as Print from 'expo-print';
+import { printHtml } from '../../features/casework/printHtml';
+import { isWeb, useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Dialog from '../../components/Dialog';
@@ -67,6 +69,9 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  // Web wide: keep the text to a readable column instead of the window width.
+  const wide = useIsWide();
+  const bodyWidth = wide ? ({ width: '100%', maxWidth: 760, alignSelf: 'center' } as const) : undefined;
   const { reportId } = route.params;
 
   const [draft, setDraft] = useState<GdDraft | null>(null);
@@ -246,11 +251,11 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
       return;
     }
     try {
-      await Print.printAsync({ html: buildGdHtml({ draft, profile }) });
+      await printHtml(buildGdHtml({ draft, profile }));
     } catch (error: any) {
       showDialog({
         title: 'Could not print',
-        message: error?.message ?? 'Printing is not available on this phone.',
+        message: error?.message ?? 'Printing is not available here.',
         tone: 'danger',
         icon: 'print-outline',
       });
@@ -284,6 +289,14 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
       });
     } finally {
       setWorking(null);
+    }
+  };
+
+  const viewport = useRef(0);
+  const contentH = useRef(0);
+  const fitCheck = () => {
+    if (viewport.current > 0 && contentH.current > 0 && contentH.current <= viewport.current + 48) {
+      setReadToEnd(true);
     }
   };
 
@@ -326,22 +339,40 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
-      <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconButton}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>General Diary</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('GdProfile')} style={styles.iconButton}>
-          <Ionicons name="person-circle-outline" size={24} color={t.text} />
-        </TouchableOpacity>
-      </View>
+      {wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.sm }, bodyWidth]}>
+          <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.iconButton}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>General Diary</Text>
+          <TouchableOpacity accessibilityLabel="Your GD details" onPress={() => navigation.navigate('GdProfile')} style={styles.iconButton}>
+            <Ionicons name="person-circle-outline" size={24} color={t.text} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }, bodyWidth]}
         onScroll={onScroll}
         scrollEventThrottle={64}
+        // A draft that fits the window never scrolls, so on a laptop nothing would
+        // ever unlock Approve. Web only: phones keep the scroll-to-end rule as is.
+        onLayout={isWeb ? e => { viewport.current = e.nativeEvent.layout.height; fitCheck(); } : undefined}
+        onContentSizeChange={isWeb ? (_w, h) => { contentH.current = h; fitCheck(); } : undefined}
         keyboardShouldPersistTaps="handled"
       >
+        {wide ? (
+          <PageHeader
+            section="Reports"
+            title="General"
+            accent="Diary"
+            lede="The application in formal Bangla. Read it, approve it, then print it or take it to the thana."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            actions={[
+              { label: 'Your GD details', icon: 'person-circle-outline', onPress: () => navigation.navigate('GdProfile') },
+            ]}
+          />
+        ) : null}
         {/* The official form has an identity block above the narrative, and we
             store none of it. Saying so here — before anything is generated —
             rather than at the print button, where it arrives as a refusal. */}
@@ -503,11 +534,11 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
                   You are the one signing this. Read it to the end, then approve it.
                 </Text>
                 <TouchableOpacity
-                  style={[styles.primaryButton, !readToEnd && styles.buttonDisabled]}
+                  style={[styles.primaryButton, !readToEnd && styles.buttonDisabled, !readToEnd && isWeb && { backgroundColor: t.fillSoft }]}
                   onPress={approve}
                   disabled={!readToEnd || editing}
                 >
-                  <Text style={styles.primaryButtonText}>
+                  <Text style={[styles.primaryButtonText, !readToEnd && isWeb && { color: t.textSoft }]}>
                     {readToEnd ? 'I have read this — approve' : 'Scroll to the end to approve'}
                   </Text>
                 </TouchableOpacity>
@@ -524,7 +555,7 @@ const GdDraftScreen: React.FC<Props> = ({ navigation, route }) => {
 
                 <TouchableOpacity style={styles.primaryButton} onPress={print}>
                   <Ionicons name="print-outline" size={18} color={t.onBrand} />
-                  <Text style={styles.primaryButtonText}>Print the form</Text>
+                  <Text style={styles.primaryButtonText}>{isWeb ? 'Print or save as PDF' : 'Print the form'}</Text>
                 </TouchableOpacity>
                 <Text style={styles.cardHint}>
                   Print two copies, sign both, and hand them to the duty officer.

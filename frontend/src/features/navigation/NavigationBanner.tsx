@@ -51,6 +51,8 @@ export interface NavigationBannerProps {
   accuracyM: number | null;
   /** Distance from the clear bottom edge, so it stacks like the route card. */
   bottomInset: number;
+  /** Web side panel: sit in the flow of the panel instead of floating over the map. */
+  inline?: boolean;
   onRecalculate: () => void;
   onStop: () => void;
   recalculating?: boolean;
@@ -76,6 +78,7 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
   remainingSeconds,
   accuracyM,
   bottomInset,
+  inline,
   onRecalculate,
   onStop,
   recalculating = false,
@@ -91,7 +94,7 @@ export const NavigationBanner: React.FC<NavigationBannerProps> = ({
 
   return (
     <Glass
-      style={[styles.card, { bottom: bottomInset + space.lg }]}
+      style={inline ? styles.cardInline : [styles.card, { bottom: bottomInset + space.lg }]}
       padding={space.lg}
       radius={radius.card}
       // No blur: this sits over the map, on a screen with no backdrop of its own,
@@ -241,6 +244,7 @@ const makeStyles = (t: Palette) =>
       left: space.lg,
       right: space.lg,
     },
+    cardInline: { alignSelf: 'stretch' },
     row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
     grow: { flex: 1 },
     badge: {

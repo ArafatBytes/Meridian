@@ -19,6 +19,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     agents,
     ai,
+    applink,
     casework,
     geo,
     ingestion,
@@ -83,3 +84,6 @@ api_router.include_router(casework.router, prefix="/casework", tags=["Casework â
 # the decision.
 api_router.include_router(agents.router, prefix="/agents", tags=["Agent Fleet Status"])
 api_router.include_router(journeys.router, prefix="/journeys", tags=["Journey Guardian"])
+# SMS Safety Net. The three callback paths under it are registered on the
+# Applink app (APP_019172) and must not move without a change request there.
+api_router.include_router(applink.router, prefix="/applink", tags=["SMS Safety Net"])

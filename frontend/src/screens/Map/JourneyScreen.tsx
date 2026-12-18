@@ -44,6 +44,9 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aurora } from '../../components/motion';
+import { AndroidOnlyNote } from '../../components/web/AndroidOnlyNote';
+import { ContentWidth, useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
@@ -65,6 +68,7 @@ const JourneyScreen: React.FC = () => {
   const styles = useStyles(makeStyles);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const wide = useIsWide();
 
   const journey = useJourney();
   const [answerFailed, setAnswerFailed] = useState(false);
@@ -90,13 +94,31 @@ const JourneyScreen: React.FC = () => {
           translucent over -- see theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
 
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>This journey</Text>
-        <View style={{ width: 24 }} />
-      </View>
+      {wide ? (
+        <ContentWidth max="form" style={{ paddingHorizontal: space.xl }}>
+          <PageHeader
+            section="Map"
+            title="This"
+            accent="journey"
+            lede="Your check-ins, who has been told, and what happens next."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Map"
+          />
+        </ContentWidth>
+      ) : (
+        <ContentWidth max="form" style={styles.header}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>This journey</Text>
+          <View style={{ width: 24 }} />
+        </ContentWidth>
+      )}
 
       {journey.loading && (
         <View style={styles.centre}>
@@ -117,6 +139,8 @@ const JourneyScreen: React.FC = () => {
         <ScrollView
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xl }]}
         >
+          {/* The gap lives here: the wrapper sits between the scroll content and the cards. */}
+          <ContentWidth max="form" style={{ gap: space.lg }}>
           {(() => {
             const status = journeyStatus(open);
             const waiting = isAwaitingAnswer(open);
@@ -186,9 +210,14 @@ const JourneyScreen: React.FC = () => {
                   Meridian only emails the people you chose. It does not call the
                   police.
                 </Text>
+                <AndroidOnlyNote
+                  feature="Tracking this journey with the app closed"
+                  detail="On the web, keep the tab open to follow your route. Check-in emails and SMS are sent from the server either way."
+                />
               </>
             );
           })()}
+          </ContentWidth>
         </ScrollView>
       )}
     </View>

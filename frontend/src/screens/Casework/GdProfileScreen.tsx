@@ -19,6 +19,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Dialog from '../../components/Dialog';
 import { useDialog } from '../../components/useDialog';
@@ -91,6 +93,9 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  // Web wide: keep the text to a readable column instead of the window width.
+  const wide = useIsWide();
+  const bodyWidth = wide ? ({ width: '100%', maxWidth: 760, alignSelf: 'center' } as const) : undefined;
   const [profile, setProfile] = useState<Partial<GdProfile>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -146,18 +151,29 @@ const GdProfileScreen: React.FC<Props> = ({ navigation }) => {
           fill and needs something to be translucent over — see the note in
           theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
-      <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>GD details</Text>
-        <View style={styles.back} />
-      </View>
+      {wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.sm }, bodyWidth]}>
+          <TouchableOpacity accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.back}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>GD details</Text>
+          <View style={styles.back} />
+        </View>
+      )}
 
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xxl }, bodyWidth]}
         keyboardShouldPersistTaps="handled"
       >
+        {wide ? (
+          <PageHeader
+            section="Reports"
+            title="GD"
+            accent="details"
+            lede="Your name, address and contact as they appear on a General Diary. Saved once, used on every draft."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+          />
+        ) : null}
         <Text style={styles.intro}>
           The official General Diary form asks for these above your statement.
           You type them once and every GD you generate uses them.

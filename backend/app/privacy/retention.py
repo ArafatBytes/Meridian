@@ -284,6 +284,19 @@ PURGES: Final[tuple[Retention, ...]] = (
         why="A setting, not an event. Lives with the account.",
     ),
     Retention(
+        table="web_push_subscriptions",
+        holds="Browser push subscriptions (endpoint and keys) and last known coarse location.",
+        disposal=Disposal.KEEP,
+        why=(
+            "Same reasoning as `push_devices`: a dead subscription is deleted the moment "
+            "the push service answers 404 or 410 (`alerts/webpush.py`), and **sign-out "
+            "hard-deletes the row** -- a user-initiated erasure rather than a window, "
+            "because the row holds a delivery address. "
+            "⚠️ It carries `last_location_at`, so if subscription rows are ever retained "
+            "after they die this becomes a location table and needs a window."
+        ),
+    ),
+    Retention(
         table="notification_preferences",
         holds="Alert settings: categories, minimum severity, quiet hours.",
         disposal=Disposal.KEEP,
@@ -306,6 +319,51 @@ PURGES: Final[tuple[Retention, ...]] = (
             "and is allowlisted in `tests/invariants/test_retention_is_declared.py`. "
             "⚠️ It carries `last_location_at`, so if device rows are ever retained "
             "after `disabled_at` this becomes a location table and needs a window."
+        ),
+    ),
+    # ------------------------------------------------------- SMS Safety Net
+    Retention(
+        table="applink_subscribers",
+        holds="A user's opaque Applink address, subscription status and last 3 digits of their number.",
+        disposal=Disposal.KEEP,
+        why=(
+            "Live state, not history: the row is what lets an SOS sent by text find "
+            "its owner. Goes with the account (`on delete cascade`). The address is "
+            "masked by Applink, and the full phone number is never stored."
+        ),
+    ),
+    Retention(
+        table="applink_contact_links",
+        holds="Which emergency contact opted in to SMS alerts, by opaque Applink address.",
+        disposal=Disposal.KEEP,
+        why=(
+            "Live consent state. Goes with the contact (`on delete cascade`), and a "
+            "contact's own STOP text marks it stopped."
+        ),
+    ),
+    Retention(
+        table="sms_messages",
+        holds="Every SMS sent: purpose, opaque recipient address, delivery outcome. No message bodies.",
+        disposal=Disposal.DELETE,
+        window=180 * _DAY,
+        dated_by="sent_at",
+        basis=Basis.PROPOSED,
+        why=(
+            "Matches `sos_incidents`: the SOS history screen shows these rows as "
+            "'delivered to Ma 10:15', so they must last as long as the incident they "
+            "describe and no longer."
+        ),
+    ),
+    Retention(
+        table="applink_inbound_seen",
+        holds="Request ids of texts already handled, for de-duplicating redelivered callbacks.",
+        disposal=Disposal.DELETE,
+        window=7 * _DAY,
+        dated_by="seen_at",
+        basis=Basis.DERIVED,
+        why=(
+            "Only needed while Applink might still redeliver the same callback, "
+            "which is minutes. A week is generous. Holds no personal data."
         ),
     ),
     Retention(

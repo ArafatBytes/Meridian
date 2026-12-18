@@ -68,12 +68,11 @@ const ThemeContext = createContext<Theme | null>(null);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const system = useColorScheme();
-  const [preference, setPreferenceState] = useState<ThemePreference>('system');
+  // Light unless the person has chosen otherwise. Their saved choice (light,
+  // dark, or `system` to follow the device) is restored a frame later, so a
+  // dark-mode user sees one light frame at launch, never the reverse.
+  const [preference, setPreferenceState] = useState<ThemePreference>('light');
 
-  // Restored asynchronously, so the first frame is whatever the OS says. That
-  // is the right default to flash: it matches every other app on the phone, and
-  // a user who has chosen otherwise sees their choice a frame later rather than
-  // seeing white when they asked for dark.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -83,7 +82,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setPreferenceState(stored);
         }
       } catch {
-        // A readable theme is not worth an error path. `system` stands.
+        // A readable theme is not worth an error path. Light stands.
       }
     })();
     return () => {

@@ -59,7 +59,11 @@ import type { Palette } from '../../theme/palette';
 import { radius as radiusScale, space, type as typeScale } from '../../theme/type';
 import { Aurora, Glass, Reveal } from '../../components/motion';
 import type { ProfileStackParamList } from '../../types';
-import { downloadOfflineModel } from '../voice/recognizer';
+import { downloadOfflineModel, isRecognizerAvailable } from '../voice/recognizer';
+import { AndroidOnlyNote } from '../../components/web/AndroidOnlyNote';
+import { PageHeader } from '../../components/web/PageHeader';
+import { ContentWidth, capabilities, isWeb, useIsWide } from '../../platform';
+import { WebZoneCard } from './WebZoneCard';
 import {
   SHAKE_RANGE,
   SHOUT_RANGE,
@@ -128,7 +132,7 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
   } = useGuardianStore();
 
   const meters = useLiveMeters();
-  const shakeMagnitude = useShakeMeter(true);
+  const shakeMagnitude = useShakeMeter(capabilities.shake);
 
   const [zoneStatus, setZoneStatus] = useState<ZoneWatchStatus | null>(null);
   const [zoneLog, setZoneLog] = useState<ZoneEvent[]>([]);
@@ -316,26 +320,8 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
   const shoutReady = meters.peakLoudness >= shoutThreshold;
   const shakeReady = shakeMagnitude >= shakeThresholdG;
 
-  return (
-    <Aurora intensity="ambient" style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Guardian</Text>
-        <View style={styles.headerSpacer} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={loadZoneState} />}
-      >
-        <Text style={styles.intro}>
-          Three ways Meridian can act without being asked. Each one needs a threshold
-          that is different on every phone — watch the live reading, then set the line
-          just under what you can reach.
-        </Text>
-
+  const zonesBlock = (
+    <>
         {/* ============================= ZONES ============================= */}
         <Text style={styles.sectionTitle}>Risk zone alerts</Text>
         <Reveal index={0}>
@@ -464,7 +450,11 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
             </Text>
           </Glass>
         </Reveal>
+    </>
+  );
 
+  const voiceBlock = (
+    <>
         {/* ============================= VOICE ============================= */}
         <Text style={styles.sectionTitle}>Voice SOS — shout a hot word</Text>
         <Reveal index={1}>
@@ -480,11 +470,13 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
                   {meters.listening ? 'Listening on this device' : 'Listen for my phrase'}
                 </Text>
                 <Text style={styles.rowSubtitle}>
-                  Only while the app is open — Android does not let any app hold the
-                  microphone in the background. No audio leaves the phone.
+                  {isWeb
+                    ? 'Only while this page is open. The browser speech service hears the audio (Chrome and Edge send it to their provider); Meridian never records or uploads it.'
+                    : 'Only while the app is open — Android does not let any app hold the microphone in the background. No audio leaves the phone.'}
                 </Text>
               </View>
               <Switch
+                accessibilityLabel="Listen for my hot word"
                 value={voiceArmed}
                 onValueChange={onToggleVoice}
                 trackColor={{ false: t.line, true: t.brandStrong }}
@@ -531,7 +523,7 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
 
             {meters.listening ? (
               <View style={styles.heardBox}>
-                <Text style={styles.heardLabel}>Heard · stays on this phone</Text>
+                <Text style={styles.heardLabel}>{isWeb ? 'Heard · not saved by Meridian' : 'Heard · stays on this phone'}</Text>
                 <Text style={styles.heardText} numberOfLines={2}>
                   {meters.heard ? `“${meters.heard}”` : 'Say something…'}
                 </Text>
@@ -555,7 +547,11 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
             </TouchableOpacity>
           </Glass>
         </Reveal>
+    </>
+  );
 
+  const shakeBlock = (
+    <>
         {/* ============================= SHAKE ============================= */}
         <Text style={styles.sectionTitle}>Shake SOS</Text>
         <Reveal index={2}>
@@ -598,7 +594,11 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
             />
           </Glass>
         </Reveal>
+    </>
+  );
 
+  const triggerBlock = (
+    <>
         {/* ========================== THE SAFETY NET ======================= */}
         <Text style={styles.sectionTitle}>When something triggers</Text>
         <Reveal index={3}>
@@ -625,7 +625,11 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
             </Text>
           </Glass>
         </Reveal>
+    </>
+  );
 
+  const logBlock = (
+    <>
         {/* ============================ ZONE LOG =========================== */}
         <Text style={styles.sectionTitle}>Zone alert history</Text>
         {zoneLog.length === 0 ? (
@@ -664,6 +668,82 @@ export const GuardianScreen: React.FC<Props> = ({ navigation }) => {
               <Ionicons name="trash-outline" size={16} color={t.brand} />
               <Text style={styles.secondaryButtonText}>Clear history</Text>
             </TouchableOpacity>
+          </>
+        )}
+    </>
+  );
+
+  // Web: what the tab can do, what only the Android app can, and two columns on
+  // wide screens. Native renders exactly the blocks above in the original order.
+  const wide = useIsWide();
+  const voiceSupported = !isWeb || isRecognizerAvailable();
+  const zonesNode = isWeb ? (
+    <>
+      <Text style={styles.sectionTitle}>Risk zones near you</Text>
+      <WebZoneCard cardStyle={styles.card} />
+    </>
+  ) : zonesBlock;
+  const shakeNode = isWeb ? null : shakeBlock;
+  const logNode = isWeb ? null : logBlock;
+  const voiceNode = voiceSupported ? voiceBlock : null;
+  const introNode = (
+    <Text style={styles.intro}>
+      {isWeb
+        ? 'What Meridian can do for you without being asked, while this page is open.'
+        : 'Three ways Meridian can act without being asked. Each one needs a threshold that is different on every phone — watch the live reading, then set the line just under what you can reach.'}
+    </Text>
+  );
+  const webNote = isWeb ? (
+    <View style={styles.webNote}>
+      <AndroidOnlyNote
+        feature="Protection while the app is closed"
+        detail="Risk zone alerts in the background, always-listening voice SOS and shake-to-SOS run in the Android app. In this tab, voice SOS and zone checks work while the page is open."
+      />
+    </View>
+  ) : null;
+
+  return (
+    <Aurora intensity="ambient" style={styles.container}>
+      {isWeb && wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.md }]}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back">
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Guardian</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      )}
+
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={loadZoneState} />}
+      >
+        {isWeb && wide ? (
+          <ContentWidth max="page">
+            <View style={{ marginHorizontal: space.lg }}>
+              <PageHeader
+                section="Profile"
+                title="Guardian"
+                lede="What Meridian can do for you without being asked, while this page is open."
+                onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+                backLabel="Profile"
+              />
+            </View>
+            {webNote}
+            <View style={styles.columns}>
+              <View style={styles.column}>{voiceNode}{triggerBlock}</View>
+              <View style={styles.column}>{zonesNode}</View>
+            </View>
+          </ContentWidth>
+        ) : (
+          <>
+            {introNode}
+            {webNote}
+            {zonesNode}
+            {voiceNode}
+            {shakeNode}
+            {triggerBlock}
+            {logNode}
           </>
         )}
       </ScrollView>
@@ -770,6 +850,8 @@ const Stepper: React.FC<{
           style={styles.stepperButton}
           onPress={() => onChange(Math.max(min, Number((value - step).toFixed(1))))}
           disabled={value <= min}
+          accessibilityRole="button"
+          accessibilityLabel="Decrease"
         >
           <Ionicons name="remove" size={18} color={t.brand} />
         </TouchableOpacity>
@@ -781,6 +863,8 @@ const Stepper: React.FC<{
           style={styles.stepperButton}
           onPress={() => onChange(Math.min(max, Number((value + step).toFixed(1))))}
           disabled={value >= max}
+          accessibilityRole="button"
+          accessibilityLabel="Increase"
         >
           <Ionicons name="add" size={18} color={t.brand} />
         </TouchableOpacity>
@@ -811,6 +895,9 @@ export default GuardianScreen;
 const makeStyles = (t: Palette) =>
 StyleSheet.create({
     container: { flex: 1 },
+    webNote: { marginHorizontal: space.lg, marginTop: space.md },
+    columns: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+    column: { flex: 1, minWidth: 0 },
     header: {
       flexDirection: 'row',
       alignItems: 'center',

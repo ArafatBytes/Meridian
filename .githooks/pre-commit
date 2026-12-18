@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# =============================================================================
+# pre-commit — refuse to commit injected code
+# =============================================================================
+# `frontend/babel.config.js` has claimed since 7 October 2026 that "the
+# pre-commit hook now fails if it grows past a sane size or gains a long line".
+# That hook did not exist. There was no `.git/hooks/pre-commit` in this
+# repository on any machine, and the sentence had been read and believed for
+# three weeks.
+#
+# On 21 October a ~13 KB obfuscated payload was appended to that same file and
+# force-pushed to six branches. Nothing stopped it locally and nothing caught
+# it in CI, because `ci.yml` only watched `main`.
+#
+# This is that hook, for real this time.
+#
+# ## Why it lives in `.githooks/` and not in `.git/hooks/`
+#
+# `.git/hooks/` is not cloned, not pushed and not shared. A hook installed there
+# protects exactly one machine, which is the wrong number when the thing you are
+# defending against arrives through a teammate's clone. So the hook is a tracked
+# file and each clone opts in once:
+#
+#     git config core.hooksPath .githooks
+#
+# That one command is in `docs/RUNNING.md` and in the repository README. It is
+# opt-in because git cannot be made to run a hook out of a clone automatically
+# -- if it could, cloning a repository would be enough to execute its code, and
+# that would be a far worse bug than the one this file is here to catch.
+#
+# ## What it does NOT do
+#
+# It does not execute, import or require anything it inspects. It reads files as
+# text. `scan-injection.sh` says the same thing at its own top and for the same
+# reason: the whole class of problem here is code that runs when something
+# touches it.
+#
+# ## Bypassing it
+#
+# `git commit --no-verify` skips it. That is git's design and there is no point
+# pretending otherwise -- but the daily `supply-chain` workflow scans every
+# branch, so a bypass buys a few hours and not an eight-day window.
+# =============================================================================
+set -uo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+if [ ! -f scripts/scan-injection.sh ]; then
+  echo "pre-commit: scripts/scan-injection.sh is missing." >&2
+  echo "            That script IS the check. Restore it before committing." >&2
+  exit 1
+fi
+
+if bash scripts/scan-injection.sh --quiet; then
+  exit 0
+fi
+
+# Re-run loudly so the author sees which file and which rule, rather than a
+# bare exit code they will work around.
+echo "" >&2
+echo "=============================================================" >&2
+echo " pre-commit BLOCKED this commit: injected-code scan failed" >&2
+echo "=============================================================" >&2
+bash scripts/scan-injection.sh >&2
+echo "" >&2
+echo "If this is the 21 Oct payload again, do NOT 'fix' it by hand and" >&2
+echo "commit over it -- a machine that re-injects will do it again on the" >&2
+echo "next build. Check the file's size first:" >&2
+echo "" >&2
+echo "    wc -c frontend/babel.config.js        # 636 bytes is clean" >&2
+echo "" >&2
+echo "Then tell Arafat before pushing anything." >&2
+exit 1

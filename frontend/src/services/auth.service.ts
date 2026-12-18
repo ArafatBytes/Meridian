@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../platform/secureStore';
 import { STORAGE_KEYS } from '../constants';
 import {
   AuthResponse,

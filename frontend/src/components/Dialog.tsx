@@ -32,7 +32,7 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { Sheet } from './motion';
 import { useTheme } from '../theme/ThemeProvider';
@@ -76,6 +76,40 @@ const GLYPH: Record<DialogTone, keyof typeof Ionicons.glyphMap> = {
   danger: 'warning',
 };
 
+/**
+ * A dialog button. Native keeps `TouchableOpacity`; on the web it is a
+ * `Pressable` with hover and keyboard-focus states, which a phone never needed.
+ */
+const DialogButton: React.FC<{
+  onPress: () => void;
+  style: any;
+  hoverColor: string;
+  focusColor: string;
+  children: React.ReactNode;
+}> = ({ onPress, style, hoverColor, focusColor, children }) => {
+  if (Platform.OS !== 'web') {
+    return (
+      <TouchableOpacity onPress={onPress} accessibilityRole="button" style={style}>
+        {children}
+      </TouchableOpacity>
+    );
+  }
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={(s: any) => [
+        style,
+        s.hovered ? { backgroundColor: hoverColor } : null,
+        s.pressed ? { opacity: 0.85 } : null,
+        s.focused ? { borderWidth: 2, borderColor: focusColor } : null,
+      ]}
+    >
+      {children}
+    </Pressable>
+  );
+};
+
 export const Dialog: React.FC<DialogProps> = ({
   visible,
   title,
@@ -89,6 +123,9 @@ export const Dialog: React.FC<DialogProps> = ({
 
   const accent = tone === 'danger' ? t.danger : tone === 'warn' ? t.warn : t.brand;
   const accentSoft = tone === 'danger' ? t.dangerSoft : tone === 'warn' ? t.warnSoft : t.brandSoft;
+
+  // Hover shade for the filled button: the same hue, a step darker.
+  const accentHover = tone === 'danger' ? '#B91C1C' : tone === 'warn' ? '#B45309' : t.brandStrong;
 
   const buttons: DialogAction[] = actions?.length ? actions : [{ label: 'OK', primary: true }];
 
@@ -153,8 +190,10 @@ export const Dialog: React.FC<DialogProps> = ({
         {buttons.map((action, i) => {
           const isPrimary = i === primaryIndex;
           return (
-            <TouchableOpacity
+            <DialogButton
               key={action.label}
+              hoverColor={isPrimary ? accentHover : t.fillStrong}
+              focusColor={accent}
               onPress={() => {
                 // Closed first, then the handler: an `onPress` that navigates
                 // would otherwise leave a modal window open over the screen it
@@ -162,7 +201,6 @@ export const Dialog: React.FC<DialogProps> = ({
                 onClose();
                 action.onPress?.();
               }}
-              accessibilityRole="button"
               style={[
                 styles.button,
                 stacked && styles.buttonStacked,
@@ -189,7 +227,7 @@ export const Dialog: React.FC<DialogProps> = ({
               >
                 {action.label}
               </Text>
-            </TouchableOpacity>
+            </DialogButton>
           );
         })}
       </View>

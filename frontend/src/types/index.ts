@@ -330,6 +330,9 @@ export type ProfileStackParamList = {
   // previously had no answer to "is this map current", because a map that is
   // empty and a map that is empty because nothing ran look identical.
   SystemStatus: undefined;
+  // SMS Safety Net: Applink (Banglalink) SMS as the no-data backup for SOS and
+  // Journey Guardian. Registered in ProfileNavigator, on the profile menu.
+  SmsSafetyNet: undefined;
   Settings: undefined;
   TrackingHistory: undefined;
   About: undefined;

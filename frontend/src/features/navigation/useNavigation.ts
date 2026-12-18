@@ -52,6 +52,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Location from 'expo-location';
+import { watchFixes } from '../../services/location.service';
 
 import {
   advance,
@@ -438,7 +439,7 @@ export function useNavigation({
         return;
       }
 
-      subscription.current = await Location.watchPositionAsync(
+      subscription.current = await watchFixes(
         {
           accuracy: Location.Accuracy.High,
           timeInterval: NAV_INTERVAL_MS,

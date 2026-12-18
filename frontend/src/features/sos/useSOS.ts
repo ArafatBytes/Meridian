@@ -23,6 +23,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocationStore } from '../../store';
 import AuthService from '../../services/auth.service';
 import { API_BASE_URL } from '../../constants/app.constants';
+import { isWeb } from '../../platform';
+import {
+  browserFix,
+  describeAge,
+  geolocationPermission,
+  recallLocation,
+  rememberLocation,
+} from './sosLocation';
 
 /** Which half of the send we are in. The upload finishes long before the alert does. */
 export type SosStage = 'uploading' | 'sending';
@@ -73,7 +81,25 @@ export interface SosResult {
   message?: string;
 }
 
+/**
+ * Web only: what the location step is asking the user right now.
+ *
+ * `explain` shows before the browser's own permission prompt, so the prompt does
+ * not arrive unexplained. `manual` is the fallback when there is no fix and no
+ * remembered position: the user types where they are. Always `null` on native.
+ */
+export type SosLocationPrompt = { kind: 'explain' } | { kind: 'manual'; reason: string };
+
 export interface SosController {
+  /** Web only. Null on native, and whenever no location question is open. */
+  locationPrompt: SosLocationPrompt | null;
+  /** Web only: a position older than a fresh fix is being sent, say so. */
+  locationNotice: string | null;
+  dismissLocationNotice: () => void;
+  /** Web only: the user said "go ahead", so ask the browser now. */
+  continueLocation: () => void;
+  /** Web only: send from a place the user chose or typed. */
+  useManualLocation: (latitude: number, longitude: number) => void;
   cameraVisible: boolean;
   sending: boolean;
   progress: number;
@@ -140,20 +166,103 @@ export function useSOS(): SosController {
    */
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [minimized, setMinimized] = useState(false);
+  const [locationPrompt, setLocationPrompt] = useState<SosLocationPrompt | null>(null);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   // A ref, not state: it is read inside `onVideoRecorded`, which was created on
   // an earlier render, and the whole reason this file exists is that reading
   // changing values out of a stale closure is how SOS broke before (defect 14).
   const triggerRef = useRef<SosTrigger>('button');
 
+  /**
+   * Web: get a position BEFORE the camera opens, with a way out at every step.
+   *
+   * Order: a fresh fix; else the last position we saw (the store's, or the one
+   * kept in storage); else ask the user to type where they are. A browser tab
+   * has no GPS guarantee and the user may have refused location, so unlike the
+   * phone this cannot assume a fix will arrive.
+   */
+  const resolveWebLocation = useCallback(async () => {
+    setLocationPrompt(null);
+    try {
+      const fix = await browserFix();
+      useLocationStore.getState().setCurrentLocation({
+        latitude: fix.latitude,
+        longitude: fix.longitude,
+        accuracy: fix.accuracy,
+        timestamp: Date.now(),
+      });
+      void rememberLocation(fix.latitude, fix.longitude);
+      setCameraVisible(true);
+      return;
+    } catch (problem: any) {
+      const remembered = await recallLocation();
+      if (remembered) {
+        useLocationStore.getState().setCurrentLocation({
+          latitude: remembered.latitude,
+          longitude: remembered.longitude,
+          timestamp: remembered.savedAt,
+        });
+        setLocationNotice(
+          `${problem?.message ?? 'Your position could not be found.'} Your last known position `
+            + `(seen ${describeAge(remembered.savedAt)}) is being sent instead.`,
+        );
+        setCameraVisible(true);
+        return;
+      }
+      setLocationPrompt({
+        kind: 'manual',
+        reason: problem?.message ?? 'Your position could not be found.',
+      });
+    }
+  }, []);
+
+  const beginWeb = useCallback(async () => {
+    const permission = await geolocationPermission();
+    if (permission === 'prompt') {
+      // Explain first; the browser's own prompt follows on "Continue".
+      setLocationPrompt({ kind: 'explain' });
+      return;
+    }
+    if (permission === 'denied' || permission === 'unsupported') {
+      const remembered = await recallLocation();
+      if (!remembered) {
+        setLocationPrompt({
+          kind: 'manual',
+          reason: permission === 'denied'
+            ? 'Location is blocked for this site in your browser.'
+            : 'This browser cannot share a location.',
+        });
+        return;
+      }
+    }
+    await resolveWebLocation();
+  }, [resolveWebLocation]);
+
   const start = useCallback((trigger: SosTrigger = 'button') => {
     triggerRef.current = trigger;
+    if (isWeb) {
+      void beginWeb();
+      return;
+    }
     setCameraVisible(true);
     // Ask for a fix now rather than discovering we have none after the recording.
     if (!currentLocation) {
       getCurrentLocation().catch(err => console.log('Bg location fetch failed:', err));
     }
-  }, [currentLocation, getCurrentLocation]);
+  }, [currentLocation, getCurrentLocation, beginWeb]);
+
+  const continueLocation = useCallback(() => {
+    void resolveWebLocation();
+  }, [resolveWebLocation]);
+
+  const useManualLocation = useCallback((latitude: number, longitude: number) => {
+    useLocationStore.getState().setCurrentLocation({ latitude, longitude, timestamp: Date.now() });
+    setLocationPrompt(null);
+    setCameraVisible(true);
+  }, []);
+
+  const dismissLocationNotice = useCallback(() => setLocationNotice(null), []);
 
   /**
    * Send the SOS. `uri` is null when there is no video to send.
@@ -217,7 +326,20 @@ export function useSOS(): SosController {
       // B8 / S18. Provenance, not a credential -- nothing is authorised on it.
       formData.append('voice_activated', String(triggerRef.current === 'hot-word'));
 
-      if (uri) {
+      let videoSent = Boolean(uri);
+      if (uri && isWeb) {
+        // A browser recording is a blob: URL, and a browser FormData wants the
+        // Blob itself. The extension matters: the server keeps it on the
+        // attachment, so "webm" or "mp4" must be what the bytes really are.
+        try {
+          const blob = await (await fetch(uri)).blob();
+          const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+          formData.append('video', blob, `sos_video.${ext}`);
+        } catch {
+          videoSent = false;
+          console.warn('SOS: could not read the recording, sending location only.');
+        }
+      } else if (uri) {
         const fileType = uri.split('.').pop() || 'mp4';
         // @ts-ignore - React Native's FormData takes this shape for a file
         formData.append('video', {
@@ -312,7 +434,7 @@ export function useSOS(): SosController {
       setResult({
         ok: true,
         contactsNotified: data.contacts_notified ?? 0,
-        videoAttached: Boolean(uri),
+        videoAttached: videoSent,
         policeStation: data.police_station ?? null,
       });
     } catch (error: any) {
@@ -329,7 +451,10 @@ export function useSOS(): SosController {
     }
   }, [getCurrentLocation]);
 
-  const cancel = useCallback(() => setCameraVisible(false), []);
+  const cancel = useCallback(() => {
+    setCameraVisible(false);
+    setLocationPrompt(null);
+  }, []);
 
   const dismissResult = useCallback(() => setResult(null), []);
   const dismissCameraNotice = useCallback(() => setCameraNotice(null), []);
@@ -353,7 +478,7 @@ export function useSOS(): SosController {
       // not the app's own, and it appears at the worst possible moment to look
       // like something else. `SOSFlow` renders it.
       setCameraNotice(
-        `The camera could not record on this phone, so your location is being sent `
+        `The camera could not record on this ${isWeb ? 'device' : 'phone'}, so your location is being sent `
           + `to your emergency contacts without a video.
 
 ${message}`,
@@ -380,6 +505,11 @@ ${message}`,
   // (3.5 in the comment, 6.0 in the code).
 
   return {
+    locationPrompt,
+    locationNotice,
+    dismissLocationNotice,
+    continueLocation,
+    useManualLocation,
     cameraVisible,
     sending,
     progress,

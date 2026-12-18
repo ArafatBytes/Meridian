@@ -295,6 +295,14 @@ def default_transport(*, dry_run: bool) -> PushTransport:
     """
     if dry_run:
         return NullPushTransport("dry-run")
-    if not settings.PUSH_ENABLED:
-        return NullPushTransport("PUSH_ENABLED=false")
-    return HttpPushTransport()
+    expo: PushTransport = (
+        HttpPushTransport() if settings.PUSH_ENABLED else NullPushTransport("PUSH_ENABLED=false")
+    )
+    if not settings.WEB_PUSH_ENABLED:
+        return expo
+    # Web push is a second channel behind the same seam. Imported here because
+    # webpush.py imports this module. It is independent of PUSH_ENABLED: browsers
+    # need VAPID keys, not an Expo project.
+    from app.alerts.webpush import RoutingTransport, WebPushTransport, drop_gone_subscriptions
+
+    return RoutingTransport(expo, WebPushTransport(on_gone=drop_gone_subscriptions))

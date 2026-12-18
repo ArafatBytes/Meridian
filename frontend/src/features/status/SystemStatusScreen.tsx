@@ -55,6 +55,8 @@ import { glassBar, glassSurface } from '../../theme/surfaces';
 import { Aurora } from '../../components/motion';
 import { radius, space, type } from '../../theme/type';
 import type { ProfileStackParamList } from '../../types';
+import { isWeb, useIsWide } from '../../platform';
+import { PageHeader } from '../../components/web/PageHeader';
 import {
   STATE_LABELS,
   describeAge,
@@ -108,6 +110,9 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const wide = useIsWide();
+  // Web wide: a centred column, with the parts in two columns of cards.
+  const bodyWidth = wide ? ({ width: '100%', maxWidth: 1000, alignSelf: 'center' } as const) : undefined;
 
   const [fleet, setFleet] = useState<FleetStatus | null>(null);
   const [failed, setFailed] = useState(false);
@@ -147,16 +152,18 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
       {/* `glassSurface` is a translucent fill and needs something to be
           translucent over — see theme/surfaces.ts. */}
       <Aurora intensity="ambient" />
-      <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={t.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>System status</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+      {wide ? null : (
+        <View style={[styles.header, { paddingTop: insets.top + space.lg }, bodyWidth]}>
+          <TouchableOpacity accessibilityLabel="Go back" style={styles.backButton} onPress={() => navigation.goBack()}>
+            <Ionicons name="arrow-back" size={24} color={t.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>System status</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      )}
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + space.huge }}
+        contentContainerStyle={[{ paddingBottom: insets.bottom + space.huge }, bodyWidth]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -167,6 +174,18 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
           />
         }
       >
+        {wide ? (
+          <View style={{ marginHorizontal: space.xl }}>
+            <PageHeader
+              section="Profile"
+              title="System"
+              accent="status"
+              lede="When each agent last ran, and whether a failure affects what you see."
+              onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+              backLabel="Profile"
+            />
+          </View>
+        ) : null}
         <Text style={styles.intro}>
           Meridian runs several background parts that keep your map current. This page says whether
           each one is working, so you are never guessing whether a quiet map means a quiet city.
@@ -202,6 +221,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
         {fleet && fleet.mode === 'live' && fleet.agents.length > 0 ? (
           <>
             <Text style={styles.sectionTitle}>The parts</Text>
+            <View style={wide ? styles.grid : undefined}>
             {fleet.agents.map((agent) => {
               const described = describeAgent(agent.agent);
               // `?? unknown` is not defensive noise. The server owns this
@@ -214,7 +234,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
               const cadence = describeCadence(agent.cadenceSeconds);
               const unhealthy = agent.state === 'problem' || agent.state === 'late';
               return (
-                <View key={agent.agent} style={styles.card}>
+                <View key={agent.agent} style={[styles.card, wide && styles.cardGrid]}>
                   <View style={styles.cardHead}>
                     <Text style={styles.cardTitle}>{described.title}</Text>
                     <View style={[styles.pill, { backgroundColor: toneFill(label.tone) }]}>
@@ -225,7 +245,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
 
                   <Text style={styles.cardMeta}>
-                    Last ran {describeAge(agent.secondsSinceLastRun)}
+                    {agent.secondsSinceLastRun == null ? 'Has not run yet' : `Last ran ${describeAge(agent.secondsSinceLastRun)}`}
                     {cadence ? ` · runs ${cadence}` : ''}
                   </Text>
 
@@ -255,6 +275,7 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
               );
             })}
+            </View>
 
             {/* A wall-clock time, not "checked 4 minutes ago". A relative age
                 here would mean calling `Date.now()` during render, which is
@@ -263,8 +284,22 @@ const SystemStatusScreen: React.FC<Props> = ({ navigation }) => {
                 clock time is also simply better: it stays correct however long
                 the screen sits open, where a frozen relative age would not. */}
             <Text style={styles.footnote}>
-              Checked at {fleet.checkedAt.toLocaleTimeString()}. Pull down to check again.
+              Checked at {fleet.checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+              {isWeb ? '' : ' Pull down to check again.'}
             </Text>
+            {isWeb ? (
+              <TouchableOpacity
+                style={styles.recheck}
+                onPress={() => {
+                  setRefreshing(true);
+                  void load();
+                }}
+                accessibilityRole="button"
+              >
+                <Ionicons name="refresh" size={16} color={t.brand} />
+                <Text style={styles.recheckText}>{refreshing ? 'Checking...' : 'Check again'}</Text>
+              </TouchableOpacity>
+            ) : null}
           </>
         ) : null}
       </ScrollView>
@@ -313,6 +348,18 @@ const makeStyles = (t: Palette) =>
       borderRadius: radius.md,
     },
     bannerText: { ...type.small, color: t.text, flex: 1 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingHorizontal: space.xl },
+    cardGrid: { marginHorizontal: 0, marginBottom: 0, flexBasis: '47%', flexGrow: 1 },
+    recheck: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xs,
+      alignSelf: 'flex-start',
+      marginHorizontal: space.xl,
+      marginTop: space.sm,
+      paddingVertical: space.sm,
+    },
+    recheckText: { ...type.label, color: t.brand },
     card: {
       ...glassSurface(t),
       marginHorizontal: space.xl,

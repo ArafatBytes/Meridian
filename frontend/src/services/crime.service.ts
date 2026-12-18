@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
 import apiService from './api.service';
 
@@ -236,11 +237,19 @@ class CrimeService {
       const fileType = fileName.split('.').pop()?.toLowerCase() || 'jpg';
       const mimeType = fileType === 'png' ? 'image/png' : 'image/jpeg';
 
-      formData.append('file', {
-        uri: imageUri,
-        name: fileName,
-        type: mimeType,
-      } as any);
+      if (Platform.OS === 'web') {
+        // The browser's FormData wants a real Blob, not React Native's
+        // `{ uri, name, type }` stand-in. `imageUri` is a blob: or data: URL
+        // from the file chooser, so fetching it gives the bytes back.
+        const blob = await (await fetch(imageUri)).blob();
+        formData.append('file', blob, fileName.includes('.') ? fileName : 'report_photo.jpg');
+      } else {
+        formData.append('file', {
+          uri: imageUri,
+          name: fileName,
+          type: mimeType,
+        } as any);
+      }
 
       if (reportText && reportText.trim()) {
         formData.append('report_text', reportText.trim());

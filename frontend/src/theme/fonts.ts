@@ -35,6 +35,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { useFonts } from 'expo-font';
 
 import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
@@ -45,6 +46,9 @@ import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 
 /** How long to wait before starting without them. */
 export const FONT_TIMEOUT_MS = 2_500;
+
+/** Web: the faces are ~800 KB over the network, so don't hold the first paint for them; text swaps when they land. */
+const WEB_FONT_TIMEOUT_MS = 700;
 
 export interface FontState {
   /** Safe to render. True on success, on failure, and on timeout. */
@@ -75,7 +79,7 @@ export function useAppFonts(): FontState {
 
   useEffect(() => {
     if (loaded || error) return;
-    const timer = setTimeout(() => setTimedOut(true), FONT_TIMEOUT_MS);
+    const timer = setTimeout(() => setTimedOut(true), Platform.OS === 'web' ? WEB_FONT_TIMEOUT_MS : FONT_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [loaded, error]);
 

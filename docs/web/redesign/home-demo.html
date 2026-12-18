@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian — Home (redesign demo)</title>
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Schibsted+Grotesk:wght@400;500;600;700;800;900&family=Tiro+Bangla&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   Meridian — "Field instrument"
+   Paper and ink, one signal colour. Serif for what you read, grotesk for what
+   you press, mono for what the machine measured.
+   ========================================================================== */
+:root{
+  --serif:"Newsreader", "Iowan Old Style", Georgia, serif;
+  --sans:"Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Consolas, monospace;
+  --bangla:"Tiro Bangla", "Noto Serif Bengali", var(--serif);
+
+  --rail-w:248px;
+  --ease:cubic-bezier(.2,.7,.1,1);
+  --ease-in:cubic-bezier(.6,0,.8,.3);
+
+  /* risk bands: identical to the map pins, so Home and Map agree */
+  --sev-severe:#D32F2F; --sev-high:#F57C00; --sev-moderate:#E9B21C; --sev-low:#8C979D;
+}
+[data-theme="light"]{
+  --bg:#EEEAE1; --surface:#F6F3EC; --inset:#E6E1D5;
+  --ink:#15171A; --ink-2:#4B4E53; --ink-3:#86878A;
+  --rule:rgba(21,23,26,.13); --rule-2:rgba(21,23,26,.26);
+  --signal:#DF3A1E; --signal-2:#C42D14; --on-signal:#FFF5EF;
+  --ok:#1E7A55; --ok-soft:rgba(30,122,85,.12);
+  --warn:#AE6C00; --warn-soft:rgba(190,120,0,.14);
+  --rail:#15171A; --rail-ink:#EEEAE1; --rail-dim:rgba(238,234,225,.55); --rail-rule:rgba(238,234,225,.1);
+  --grain-op:.07; --grain-blend:multiply;
+}
+[data-theme="dark"]{
+  --bg:#121310; --surface:#191A16; --inset:#1F201B;
+  --ink:#ECE7DC; --ink-2:#B3AFA5; --ink-3:#7A7871;
+  --rule:rgba(236,231,220,.11); --rule-2:rgba(236,231,220,.24);
+  --signal:#EE4627; --signal-2:#D13A1D; --on-signal:#FFF5EF;
+  --ok:#4CC28F; --ok-soft:rgba(76,194,143,.13);
+  --warn:#E8A93C; --warn-soft:rgba(232,169,60,.14);
+  --rail:#0A0B09; --rail-ink:#ECE7DC; --rail-dim:rgba(236,231,220,.5); --rail-rule:rgba(236,231,220,.08);
+  --grain-op:.09; --grain-blend:screen;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font:400 15px/1.5 var(--sans);
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  transition:background-color .4s var(--ease), color .4s var(--ease);
+}
+/* paper grain */
+body::after{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:100;
+  opacity:var(--grain-op); mix-blend-mode:var(--grain-blend);
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 1.2 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--signal);outline-offset:3px;border-radius:4px}
+svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--mono);font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-feature-settings:"zero" 1}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------------------------------------------------------------- shell */
+.app{display:grid;grid-template-columns:var(--rail-w) 1fr;min-height:100vh}
+
+.rail{
+  position:sticky; top:0; height:100vh; background:var(--rail); color:var(--rail-ink);
+  display:flex; flex-direction:column; padding:22px 16px 18px; gap:6px; z-index:5;
+  transition:background-color .4s var(--ease);
+}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 8px 22px}
+.brand svg{width:30px;height:30px}
+.brand b{font:500 23px/1 var(--serif);letter-spacing:-.01em}
+.rail .mono.cap{color:var(--rail-dim);padding:6px 10px 8px;font-size:10px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{
+  position:relative; display:flex; align-items:center; gap:12px; padding:11px 10px; border-radius:8px;
+  color:var(--rail-dim); font-weight:500; transition:color .2s, background-color .2s;
+}
+.nav a .idx{margin-left:auto;font:400 10px/1 var(--mono);letter-spacing:.08em;opacity:.6}
+.nav a:hover{color:var(--rail-ink);background:var(--rail-rule)}
+.nav a[aria-current="page"]{color:var(--rail-ink);background:rgba(255,255,255,.06)}
+.nav a[aria-current="page"]::before{content:"";position:absolute;left:-16px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--signal)}
+.nav a[aria-current="page"] .idx{color:var(--signal);opacity:1}
+.rail .grow{flex:1}
+.rail-sos{
+  display:flex; align-items:center; gap:12px; padding:14px; border-radius:12px;
+  background:var(--signal); color:var(--on-signal); position:relative; overflow:hidden;
+  transition:transform .25s var(--ease), background-color .2s;
+}
+.rail-sos:hover{background:var(--signal-2)}
+.rail-sos:active{transform:scale(.98)}
+.rail-sos .sdot{width:30px;height:30px;border-radius:50%;background:var(--on-signal);color:var(--signal);display:grid;place-items:center;flex:none}
+.rail-sos .sdot svg{width:17px;height:17px;stroke-width:2.2}
+.rail-sos b{display:block;font-weight:700;font-size:15px;letter-spacing:.01em}
+.rail-sos small{display:block;font-size:12px;opacity:.85}
+.appearance{display:flex;align-items:center;justify-content:space-between;padding:14px 8px 0;margin-top:10px;border-top:1px solid var(--rail-rule)}
+.appearance span{color:var(--rail-dim);font-size:13px}
+.seg{display:flex;padding:3px;border-radius:99px;background:rgba(255,255,255,.07)}
+.seg button{width:32px;height:26px;border-radius:99px;display:grid;place-items:center;color:var(--rail-dim);transition:all .25s var(--ease)}
+.seg button svg{width:15px;height:15px}
+.seg button[aria-pressed="true"]{background:var(--rail-ink);color:var(--rail)}
+
+/* ---------------------------------------------------------------- main */
+main{container-type:inline-size;min-width:0;position:relative;overflow:hidden}
+.wrap{max-width:1280px;margin:0 auto;padding:0 48px 72px}
+
+.masthead{
+  display:flex; align-items:center; gap:18px; height:52px; border-bottom:1px solid var(--rule);
+  color:var(--ink-3);
+}
+.masthead .live{display:inline-flex;align-items:center;gap:8px;color:var(--ink-2)}
+.masthead .live i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:beat 2.4s infinite}
+.masthead .sep{width:1px;height:14px;background:var(--rule-2)}
+.masthead .right{margin-left:auto;display:flex;gap:18px;align-items:center}
+.masthead .theme-mini{display:none}
+@keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-areas:"intro sos" "acts sos";grid-template-rows:auto 1fr;column-gap:40px;padding:44px 0 48px;position:relative}
+.hero .intro{grid-area:intro}.hero .actions{grid-area:acts;align-self:start}.hero .sos-cell{grid-area:sos}
+.contours-bg{position:absolute;right:-120px;top:-40px;width:900px;height:640px;pointer-events:none;z-index:-1;
+  stroke:var(--ink);opacity:.07;fill:none;stroke-width:1;animation:drift 38s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(-50px,18px) rotate(-2deg)}}
+
+.hello{font:300 clamp(44px,5.6cqi,82px)/.98 var(--serif);letter-spacing:-.025em;margin:6px 0 0}
+.hello em{font-style:italic;font-weight:400}
+.hello .w{display:inline-block;overflow:hidden;vertical-align:top;padding:0 .06em .08em 0;margin-right:-.06em}
+.hello .w>span{display:inline-block;animation:wordUp 1.05s var(--ease) both;animation-delay:calc(var(--i)*80ms + 120ms)}
+@keyframes wordUp{from{transform:translateY(108%)}}
+.lede{font-size:18px;line-height:1.5;color:var(--ink-2);max-width:44ch;margin:22px 0 0;text-wrap:pretty}
+.lede b{color:var(--ink);font-weight:600}
+.lede .tag{display:inline-block;font:500 11px/1 var(--mono);letter-spacing:.06em;padding:4px 7px 3px;border-radius:4px;vertical-align:2px;margin:0 2px}
+
+/* quick actions: a ruled index, not a grid of tiles */
+.actions{display:grid;grid-template-columns:1fr 1fr;margin-top:38px;border-top:1px solid var(--rule-2)}
+.act{
+  position:relative; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:14px;
+  padding:18px 16px 18px 4px; border-bottom:1px solid var(--rule); isolation:isolate; overflow:hidden;
+  transition:color .35s var(--ease), padding .35s var(--ease);
+}
+.act:nth-child(odd){border-right:1px solid var(--rule)}
+.act:nth-child(even){padding-left:18px}
+.act::before{content:"";position:absolute;inset:0;background:var(--ink);transform:scaleY(0);transform-origin:bottom;transition:transform .45s var(--ease);z-index:-1}
+.act .n{font:400 11px/1 var(--mono);color:var(--ink-3);letter-spacing:.06em;width:22px;transition:color .35s}
+.act .ic{width:38px;height:38px;border-radius:50%;border:1px solid var(--rule-2);display:grid;place-items:center;transition:border-color .35s, transform .45s var(--ease)}
+.act .t{display:flex;flex-direction:column;min-width:0}
+.act .t b{font-weight:600;font-size:17px;letter-spacing:-.01em}
+.act .t small{color:var(--ink-3);font-size:13px;transition:color .35s}
+.act .go{width:22px;height:22px;transition:transform .45s var(--ease)}
+.act:hover{color:var(--bg);padding-left:14px}
+.act:nth-child(even):hover{padding-left:28px}
+.act:hover::before{transform:scaleY(1)}
+.act:hover .n,.act:hover .t small{color:color-mix(in srgb,var(--bg) 60%,transparent)}
+.act:hover .ic{border-color:color-mix(in srgb,var(--bg) 35%,transparent);transform:rotate(-8deg)}
+.act:hover .go{transform:translate(3px,-3px)}
+.act .t-wrap{display:flex;align-items:center;gap:14px;min-width:0}
+
+/* SOS — the one loud thing on the page */
+.sos{
+  position:relative; overflow:hidden; isolation:isolate; width:100%; min-height:420px; border-radius:20px;
+  display:flex; flex-direction:column; justify-content:space-between; padding:26px 28px 28px;
+  color:var(--on-signal);
+  background:
+    radial-gradient(120% 90% at 85% 45%, color-mix(in srgb,var(--signal) 70%,#ff8a5c) 0%, transparent 55%),
+    var(--signal);
+  transition:transform .5s var(--ease), box-shadow .5s var(--ease);
+  box-shadow:0 1px 0 rgba(0,0,0,.05), 0 30px 60px -30px color-mix(in srgb,var(--signal) 70%,transparent);
+}
+.sos:hover{transform:translateY(-3px)}
+.sos:active{transform:translateY(0) scale(.99)}
+.sos .top{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:2}
+.sos .top .mono{opacity:.85}
+.sos .ready{display:inline-flex;align-items:center;gap:7px}
+.sos .ready i{width:7px;height:7px;border-radius:50%;background:var(--on-signal);animation:blink 1.6s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.sos .word{font:900 clamp(110px,13cqi,176px)/.8 var(--sans);letter-spacing:-.065em;margin:0 0 0 -6px;position:relative;z-index:2}
+.sos .foot{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;position:relative;z-index:2}
+.sos .foot p{margin:0;font-size:16px;line-height:1.4;max-width:24ch;opacity:.95}
+.sos .press{display:inline-flex;align-items:center;gap:10px;padding:12px 16px 12px 18px;border-radius:99px;background:var(--on-signal);color:var(--signal-2);font-weight:700;white-space:nowrap;transition:gap .35s var(--ease)}
+.sos:hover .press{gap:16px}
+.sos .radar{position:absolute;width:520px;height:520px;right:-200px;top:-190px;z-index:1;pointer-events:none}
+.sos .ring{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(255,245,239,.6);animation:ping 3.6s cubic-bezier(.15,.5,.35,1) infinite;opacity:0}
+.sos .ring:nth-child(2){animation-delay:1.2s}
+.sos .ring:nth-child(3){animation-delay:2.4s}
+.sos .static{position:absolute;inset:0;border-radius:50%;border:1px dashed rgba(255,245,239,.22)}
+.sos .static:nth-child(5){inset:22%}
+.sos .static:nth-child(6){inset:38%;border-style:solid;border-color:rgba(255,245,239,.18)}
+.sos .core{position:absolute;inset:44%;border-radius:50%;background:var(--on-signal);box-shadow:0 0 0 10px rgba(255,245,239,.16);transition:transform .5s var(--ease)}
+.sos:hover .core{transform:scale(1.15)}
+.sos .sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg, rgba(255,245,239,.22), transparent 22%);animation:spin 5s linear infinite;mask:radial-gradient(circle, #000 0 69%, transparent 70%)}
+@keyframes ping{0%{transform:scale(.12);opacity:.95}100%{transform:scale(1);opacity:0}}
+@keyframes spin{to{transform:rotate(1turn)}}
+
+/* ---------------------------------------------------------------- sections */
+.sec-head{display:flex;align-items:baseline;gap:14px;padding:14px 0 0;border-top:1px solid var(--rule-2)}
+.sec-head .k{color:var(--signal)}
+.sec-head h2{margin:0;font:500 13px/1 var(--sans);letter-spacing:.01em;color:var(--ink)}
+.sec-head .sub{color:var(--ink-3);font-size:13px}
+.more{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;position:relative;white-space:nowrap}
+.more::after{content:"";position:absolute;left:0;right:26px;bottom:-3px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .4s var(--ease)}
+.more:hover::after{transform:scaleX(1)}
+.more svg{width:16px;height:16px;transition:transform .4s var(--ease)}
+.more:hover svg{transform:translateX(4px)}
+
+.row2{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px}
+
+/* risk */
+.risk-body{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;padding:26px 0 8px}
+.big{font:300 120px/.82 var(--serif);letter-spacing:-.04em;margin:0}
+.big-cap{margin-top:14px;color:var(--ink-2);font-size:15px}
+.big-cap b{color:var(--ink);font-weight:600}
+.empty-title{font:400 36px/1.05 var(--serif);letter-spacing:-.015em;margin:0}
+.bar{display:flex;gap:3px;height:10px;margin-top:26px}
+.bar span{height:100%;border-radius:2px;transform-origin:left;animation:grow .9s var(--ease) both}
+@keyframes grow{from{transform:scaleX(0)}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:13px;color:var(--ink-2)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px}
+.legend b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.worst{margin-top:24px;padding-top:16px;border-top:1px dashed var(--rule-2)}
+.worst .mono{color:var(--ink-3)}
+.worst q{display:block;margin-top:8px;font:italic 400 19px/1.35 var(--serif);color:var(--ink);quotes:"“" "”"}
+
+.plot{position:relative;aspect-ratio:1/1.02;border-radius:14px;background:var(--inset);overflow:hidden;cursor:crosshair}
+.plot svg.topo{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--ink);stroke-width:.8;opacity:.16}
+.plot svg.topo path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 2.4s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.plot .grid{position:absolute;inset:0;background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px);background-size:25% 25%;background-position:-1px -1px}
+.plot .tick{position:absolute;font:400 9.5px/1 var(--mono);color:var(--ink-3);letter-spacing:.04em}
+.plot .cross{position:absolute;width:22px;height:22px;translate:-50% -50%;pointer-events:none}
+.plot .cross::before,.plot .cross::after{content:"";position:absolute;background:var(--ink-3)}
+.plot .cross::before{left:50%;top:0;bottom:0;width:1px}
+.plot .cross::after{top:50%;left:0;right:0;height:1px}
+.dot{position:absolute;translate:-50% -50%;border-radius:50%;border:2px solid var(--inset);animation:pop .7s var(--ease) both;transition:transform .3s var(--ease)}
+.dot:hover,.dot:focus-visible{transform:scale(1.6);z-index:3}
+.dot.top::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:1.5px solid currentColor;animation:halo 2.2s var(--ease) infinite}
+@keyframes pop{from{transform:scale(0)}}
+@keyframes halo{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}}
+.tip{position:absolute;z-index:4;pointer-events:none;max-width:210px;padding:9px 11px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:12.5px;line-height:1.35;opacity:0;transform:translateY(4px);transition:opacity .2s, transform .2s var(--ease)}
+.tip.on{opacity:1;transform:none}
+.tip .mono{display:block;font-size:9.5px;opacity:.65;margin-bottom:3px}
+.plot .scan{position:absolute;left:0;right:0;height:40%;top:-40%;background:linear-gradient(transparent,color-mix(in srgb,var(--ink) 6%,transparent));animation:scan 6s linear infinite;pointer-events:none}
+@keyframes scan{to{top:100%}}
+
+/* guardian */
+.guard{padding:26px 0 8px;display:block;width:100%}
+.g-title{font:400 38px/1.02 var(--serif);letter-spacing:-.02em;margin:0}
+.meter{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:20px}
+.meter span{height:6px;border-radius:2px;background:var(--rule);position:relative;overflow:hidden}
+.meter span.on::after{content:"";position:absolute;inset:0;background:var(--ok);transform-origin:left;animation:grow .8s var(--ease) both;animation-delay:var(--d,0ms)}
+.meter span.warn::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,var(--warn) 0 4px,transparent 4px 8px)}
+.meter-cap{display:flex;justify-content:space-between;margin-top:8px;color:var(--ink-3)}
+.g-rows{margin-top:18px}
+.g-row{display:grid;grid-template-columns:36px 1fr auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--rule)}
+.g-row:last-child{border-bottom:1px solid var(--rule)}
+.g-row .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--inset);color:var(--ink-3)}
+.g-row .ic svg{width:18px;height:18px}
+.g-row.on .ic{background:var(--ok-soft);color:var(--ok)}
+.g-row.warn .ic{background:var(--warn-soft);color:var(--warn)}
+.g-row b{display:block;font-weight:600;font-size:15px}
+.g-row small{display:block;color:var(--ink-3);font-size:13px}
+.g-row.warn small{color:var(--warn)}
+.state{font:500 10px/1 var(--mono);letter-spacing:.1em;padding:6px 8px 5px;border-radius:5px;border:1px solid var(--rule-2);color:var(--ink-3)}
+.g-row.on .state{border-color:transparent;background:var(--ok);color:var(--bg)}
+.g-row.warn .state{border-color:transparent;background:var(--warn);color:var(--bg)}
+.guard:hover .g-title{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+
+/* news: a front page strip */
+.news{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:22px}
+.story{display:flex;flex-direction:column;gap:12px;padding:4px 28px 8px;border-left:1px solid var(--rule);min-height:170px}
+.story:first-child{padding-left:0;border-left:0}
+.story .meta{display:flex;gap:10px;align-items:center;color:var(--ink-3)}
+.story .meta .o{color:var(--ink)}
+.story h3{margin:0;font:400 23px/1.42 var(--bangla);color:var(--ink);text-wrap:pretty}
+.story h3 span{background-image:linear-gradient(currentColor,currentColor);background-size:0 1px;background-repeat:no-repeat;background-position:0 92%;transition:background-size .6s var(--ease)}
+.story:hover h3 span{background-size:100% 1px}
+.story .n{margin-top:auto;font:300 40px/1 var(--serif);color:var(--rule-2)}
+.note{margin:26px 0 6px;color:var(--ink-2);font-size:15px;max-width:60ch}
+.note.err{color:var(--signal)}
+
+/* skeletons */
+.sk{display:block;border-radius:4px;background:linear-gradient(90deg,var(--rule) 0 40%,color-mix(in srgb,var(--rule) 40%,transparent) 50%,var(--rule) 60% 100%);background-size:250% 100%;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:-150% 0}}
+
+/* entrance */
+.rise{animation:rise 1s var(--ease) both;animation-delay:var(--d,0ms)}
+@keyframes rise{from{opacity:0;transform:translateY(22px);clip-path:inset(0 0 100% 0)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0)}}
+.fade{animation:fade .8s var(--ease) both;animation-delay:var(--d,0ms)}
+@keyframes fade{from{opacity:0}}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:28px;translate:-50% 0;z-index:60;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:14px;box-shadow:0 20px 40px -18px rgba(0,0,0,.5);transform:translateY(30px);opacity:0;transition:transform .45s var(--ease),opacity .3s;pointer-events:none;max-width:calc(100vw - 32px)}
+.toast.on{transform:none;opacity:1}
+.toast .mono{opacity:.6}
+
+/* demo-only control (not part of the design) */
+.demo{position:fixed;right:18px;bottom:18px;z-index:70;font-family:var(--sans)}
+.demo>button{display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:99px;border:1px dashed var(--ink-3);background:var(--surface);color:var(--ink-2);font-size:13px}
+.demo .panel{position:absolute;right:0;bottom:48px;width:290px;padding:16px;border-radius:12px;background:var(--surface);border:1px solid var(--rule-2);box-shadow:0 24px 50px -20px rgba(0,0,0,.35);display:none}
+.demo.open .panel{display:block}
+.demo .panel p{margin:0 0 12px;font-size:12px;color:var(--ink-3)}
+.demo .grp{margin-top:12px}
+.demo .grp .mono{color:var(--ink-3);font-size:10px}
+.demo .opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.demo .opts button{padding:6px 10px;border-radius:6px;border:1px solid var(--rule-2);font-size:12.5px;color:var(--ink-2)}
+.demo .opts button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* theme switch: ink spreads out from the switch */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+
+/* ---------------------------------------------------------------- responsive */
+@container (max-width: 1060px){
+  .hero{grid-template-columns:1fr;grid-template-areas:"intro" "sos" "acts";grid-template-rows:auto}
+  .hero .sos-cell{margin-top:32px}
+  .sos{min-height:300px}
+  .row2{grid-template-columns:1fr;gap:48px}
+}
+@container (max-width: 760px){
+  .wrap{padding:0 24px 96px}
+  .actions{grid-template-columns:1fr}
+  .act:nth-child(odd){border-right:0}
+  .act:nth-child(even){padding-left:4px}
+  .act:nth-child(even):hover{padding-left:14px}
+  .risk-body{grid-template-columns:1fr}
+  .plot{aspect-ratio:4/3}
+  .news{grid-template-columns:1fr}
+  .story{border-left:0;padding:16px 0;border-top:1px solid var(--rule);min-height:0}
+  .story:first-child{border-top:0}
+  .story .n{display:none}
+  .masthead .coords{display:none}
+}
+@media (max-width:1023px){
+  :root{--rail-w:84px}
+  .rail{padding:18px 10px;align-items:stretch}
+  .brand{justify-content:center;padding:2px 0 18px}
+  .brand b,.rail .mono.cap,.nav a .idx,.rail-sos div,.appearance span{display:none}
+  .nav a{flex-direction:column;gap:5px;font-size:11px;padding:10px 4px}
+  .nav a[aria-current="page"]::before{left:-10px}
+  .rail-sos{justify-content:center;padding:12px}
+  .appearance{justify-content:center;padding-top:12px}
+  .seg{flex-direction:column}
+}
+@media (max-width:639px){
+  .app{grid-template-columns:1fr}
+  .rail{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--rail-rule)}
+  .brand,.rail .grow,.rail-sos,.appearance,.rail .mono.cap{display:none}
+  .nav{flex-direction:row;flex:1;justify-content:space-around}
+  .nav a{flex:1}
+  .nav a[aria-current="page"]::before{left:30%;right:30%;top:-6px;bottom:auto;width:auto;height:3px;border-radius:0 0 3px 3px}
+  .masthead .theme-mini{display:inline-flex}
+  .masthead .date,.masthead .sep{display:none}
+  .sos .word{font-size:104px}
+  .sos .radar{width:400px;height:400px;right:-210px;top:-200px}
+  .sos .foot{flex-direction:column;align-items:flex-start;gap:16px}
+  .sos{min-height:360px}
+  .demo{bottom:84px}
+  .toast{bottom:90px}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.5l8.5 6.7V20a.8.8 0 0 1-.8.8H15v-6H9v6H4.3a.8.8 0 0 1-.8-.8z"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3.5 6.3v13.4L9 17.4l6 2.6 5.5-2.3V4.3L15 6.6zM9 4v13.4M15 6.6V20"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v12.2a.8.8 0 0 1-.8.8H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.7 4.2-5.6 7.5-5.6s6.1 1.9 7.5 5.6"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4h11.5l-2 4.2 2 4.3H5.5"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M6 15.8V14a4 4 0 0 1 4-4h4a4 4 0 0 0 4-4v0" stroke-dasharray="2.2 2.4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11.4a7 7 0 0 1 14 0C19 15 12 21 12 21z"/><circle cx="12" cy="9.6" r="2.4"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c.8-3.4 3.3-5.4 6.2-5.4s5.4 2 6.2 5.4M15.8 4.8a3.4 3.4 0 0 1 0 6.4M17.6 14.9c1.9.8 3.1 2.4 3.6 5.1"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="i-shake" viewBox="0 0 24 24"><rect x="7.5" y="3" width="9" height="18" rx="2"/><path d="M3.5 8.5v7M20.5 8.5v7M11 17.5h2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-ne" viewBox="0 0 24 24"><path d="M7 17 17 7M8.5 7H17v8.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 7v6M12 16.8v.2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- ============================================================ rail -->
+  <aside class="rail" aria-label="Main">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <ellipse cx="16" cy="16" rx="5.5" ry="13" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/>
+        <path d="M16 1.5v29" stroke="currentColor" stroke-width="1.6"/>
+        <circle cx="16" cy="11" r="3" fill="var(--signal)"/>
+      </svg>
+      <b>Meridian</b>
+    </div>
+    <div class="mono cap">Navigate</div>
+    <nav class="nav">
+      <a href="#" aria-current="page" data-go="/"><svg class="i"><use href="#i-home"/></svg>Home<span class="idx">01</span></a>
+      <a href="#" data-go="/map"><svg class="i"><use href="#i-map"/></svg>Map<span class="idx">02</span></a>
+      <a href="#" data-go="/reports"><svg class="i"><use href="#i-doc"/></svg>Reports<span class="idx">03</span></a>
+      <a href="#" data-go="/profile"><svg class="i"><use href="#i-user"/></svg>Profile<span class="idx">04</span></a>
+    </nav>
+    <div class="grow"></div>
+    <button class="rail-sos" data-sos aria-label="Send an SOS">
+      <span class="sdot"><svg class="i"><use href="#i-alert"/></svg></span>
+      <div><b>SOS</b><small>Alert your contacts</small></div>
+    </button>
+    <div class="appearance">
+      <span>Appearance</span>
+      <div class="seg" role="group" aria-label="Appearance">
+        <button data-theme-set="light" aria-pressed="true" aria-label="Light"><svg class="i"><use href="#i-sun"/></svg></button>
+        <button data-theme-set="dark" aria-pressed="false" aria-label="Dark"><svg class="i"><use href="#i-moon"/></svg></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================================================ main -->
+  <main>
+    <svg class="contours-bg" id="bgTopo" viewBox="0 0 900 640" aria-hidden="true"></svg>
+    <div class="wrap">
+      <header class="masthead mono fade" style="--d:0ms">
+        <span class="live"><i></i><span id="clock" class="num">--:--:--</span></span>
+        <span class="sep"></span>
+        <span class="date" id="date"></span>
+        <div class="right">
+          <span class="coords">Reading Dhaka Metropolitan · 23.8103° N 90.4125° E</span>
+          <button class="theme-mini" data-theme-flip aria-label="Switch appearance"><svg class="i"><use href="#i-moon"/></svg></button>
+        </div>
+      </header>
+
+      <!-- hero -->
+      <section class="hero">
+        <div class="intro">
+          <h1 class="hello" id="hello"></h1>
+          <p class="lede rise" style="--d:520ms" id="lede"></p>
+        </div>
+
+          <nav class="actions" aria-label="Quick actions">
+            <a href="#" class="act rise" style="--d:620ms" data-go="/reports/new" data-name="Report crime">
+              <span class="n">01</span>
+              <span class="t-wrap"><span class="ic"><svg class="i"><use href="#i-flag"/></svg></span><span class="t"><b>Report crime</b><small>Add a flag</small></span></span>
+              <svg class="i go"><use href="#i-ne"/></svg>
+            </a>
+            <a href="#" class="act rise" style="--d:680ms" data-go="/map" data-name="Plan a route">
+              <span class="n">02</span>
+              <span class="t-wrap"><span class="ic"><svg class="i"><use href="#i-route"/></svg></span><span class="t"><b>Plan a route</b><small>Safer path</small></span></span>
+              <svg class="i go"><use href="#i-ne"/></svg>
+            </a>
+            <a href="#" class="act rise" style="--d:740ms" data-go="/map" data-name="Live map">
+              <span class="n">03</span>
+              <span class="t-wrap"><span class="ic"><svg class="i"><use href="#i-pin"/></svg></span><span class="t"><b>Live map</b><small>Risk nearby</small></span></span>
+              <svg class="i go"><use href="#i-ne"/></svg>
+            </a>
+            <a href="#" class="act rise" style="--d:800ms" data-go="/profile/contacts" data-name="Contacts">
+              <span class="n">04</span>
+              <span class="t-wrap"><span class="ic"><svg class="i"><use href="#i-people"/></svg></span><span class="t"><b>Contacts</b><small>Who we call</small></span></span>
+              <svg class="i go"><use href="#i-ne"/></svg>
+            </a>
+          </nav>
+
+        <div class="rise sos-cell" style="--d:300ms">
+          <button class="sos" data-sos aria-label="Send an SOS">
+            <div class="radar" aria-hidden="true">
+              <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+              <span class="static"></span><span class="static"></span><span class="static"></span>
+              <span class="sweep"></span>
+              <span class="core"></span>
+            </div>
+            <div class="top">
+              <span class="mono ready"><i></i>Emergency · Ready</span>
+            </div>
+            <div>
+              <p class="word">SOS</p>
+            </div>
+            <div class="foot">
+              <p>Sends your location to your emergency contacts.</p>
+              <span class="press">Press to start <svg class="i"><use href="#i-arrow"/></svg></span>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- risk + guardian -->
+      <div class="row2">
+        <section class="rise" style="--d:900ms" aria-labelledby="risk-h">
+          <div class="sec-head">
+            <span class="mono k">01</span>
+            <h2 id="risk-h">Risk on the map</h2>
+            <span class="sub">Dhaka, right now</span>
+            <a href="#" class="more" data-go="/map" data-name="Open the map">Open the map <svg class="i"><use href="#i-arrow"/></svg></a>
+          </div>
+          <div id="risk"></div>
+        </section>
+
+        <section class="rise" style="--d:1000ms" aria-labelledby="guard-h">
+          <div class="sec-head">
+            <span class="mono k">02</span>
+            <h2 id="guard-h">Guardian</h2>
+            <a href="#" class="more" data-go="/profile/guardian" data-name="Open Guardian">Open Guardian <svg class="i"><use href="#i-arrow"/></svg></a>
+          </div>
+          <a href="#" class="guard" id="guard" data-go="/profile/guardian" data-name="Open Guardian settings" aria-label="Open Guardian settings"></a>
+        </section>
+      </div>
+
+      <!-- news -->
+      <section class="rise" style="--d:1100ms;margin-top:56px" aria-labelledby="news-h">
+        <div class="sec-head">
+          <span class="mono k">03</span>
+          <h2 id="news-h">In the news</h2>
+          <span class="sub">Headlines that put a flag on the map</span>
+          <a href="#" class="more" data-go="/map/news" data-name="See everything we read">See everything we read <svg class="i"><use href="#i-arrow"/></svg></a>
+        </div>
+        <div id="news"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="demo" id="demo">
+  <div class="panel" role="dialog" aria-label="Demo states">
+    <p>Demo only, not part of the design. Switch between the states the real Home page can be in.</p>
+    <div class="grp"><span class="mono">Guardian</span>
+      <div class="opts" data-key="guardian">
+        <button data-v="none">Nothing armed</button><button data-v="partial">1 of 3</button><button data-v="all">All armed</button><button data-v="warn">On, not running</button>
+      </div></div>
+    <div class="grp"><span class="mono">Map and news</span>
+      <div class="opts" data-key="data">
+        <button data-v="ok">Live data</button><button data-v="loading">Loading</button><button data-v="empty">Nothing flagged</button><button data-v="failed">Failed</button>
+      </div></div>
+    <div class="grp"><span class="mono">Replay</span>
+      <div class="opts"><button id="replay">Play entrance again</button></div></div>
+  </div>
+  <button type="button" id="demoBtn" aria-expanded="false">Demo states</button>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ data
+   The 12 flags and the headlines are the real response the live Home page
+   got from /risk/flags on 8 Dec 2026. Nothing below is invented. */
+const FLAGS = [
+  {lat:23.8103,lon:90.4125,s:47.5,m:"Delay likely near Dhaka Metropolitan, reported repeatedly over time."},
+  {lat:23.7583,lon:90.3897,s:33.3,m:"Heavy crowd near Farmgate, reported repeatedly over time."},
+  {lat:23.7806,lon:90.4258,s:30.6,m:"Delay likely near Badda, reported repeatedly over time."},
+  {lat:23.79,lon:90.425,s:24.9,m:"Delay likely near Progoti Sarani, reported repeatedly over time."},
+  {lat:23.8256,lon:90.3768,s:4.4,m:"Lane closed near Kalshi flyover, ongoing works."},
+  {lat:23.86,lon:90.378,s:4.6,m:"Lane closed near Diabari, ongoing works."},
+  {lat:23.777,lon:90.403,s:5.2,m:"Lane closed near Mohakhali flyover, ongoing works."},
+  {lat:23.76,lon:90.419,s:5.4,m:"Lane closed near Rampura bridge, ongoing works."},
+  {lat:23.7285,lon:90.4974,s:8.4,m:"Delay likely near Demra, ongoing works."},
+  {lat:23.7584,lon:90.3772,s:11.1,m:"Lane closed near Manik Mia Avenue, ongoing works."},
+  {lat:23.8019,lon:90.3523,s:8.8,m:"Delay likely near Mirpur 1, ongoing works."},
+  {lat:23.734,lon:90.4077,s:12.0,m:"Delay likely near Segunbagicha, ongoing works."},
+];
+const NEWS = [
+  {o:"Channel 24", at:"2026-12-02T14:40:30Z", t:"অনিয়মের অভিযোগে সেগুনবাগিচায় ড্রেন নির্মাণকাজ বন্ধের নির্দেশ ডিএসসিসি প্রশাসকের"},
+  {o:"Prothom Alo", at:"2026-11-07T08:34:15Z", t:"ঢাকায় কোন কোন রাস্তায় যানজট হতে পারে, কীভাবে যাবেন"},
+  {o:"Channel 24", at:"2026-10-28T16:55:44Z", t:"ফুটপাত ও সড়ক দখলমুক্ত করতে ডিএনসিসির অভিযান অব্যাহত থাকবে: প্রশাসক"},
+];
+const BANDS = [
+  {min:70,label:"Severe",c:"var(--sev-severe)"},
+  {min:50,label:"High",c:"var(--sev-high)"},
+  {min:30,label:"Moderate",c:"var(--sev-moderate)"},
+  {min:0,label:"Low",c:"var(--sev-low)"},
+];
+const band = s => BANDS.find(b => s >= b.min) || BANDS[3];
+const GUARD = {
+  none:   {monitoring:false,regions:0,zoneOn:false,voice:false,shake:false},
+  partial:{monitoring:false,regions:0,zoneOn:false,voice:true, shake:false},
+  all:    {monitoring:true, regions:4,zoneOn:true, voice:true, shake:true},
+  warn:   {monitoring:false,regions:0,zoneOn:true, voice:true, shake:false},
+};
+const state = {guardian:"none", data:"ok", name:"Sakib"};
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = s => document.querySelector(s);
+const icon = id => `<svg class="i"><use href="#i-${id}"/></svg>`;
+
+/* ------------------------------------------------------------------ clock */
+function tick(){
+  const d = new Date();
+  $("#clock").textContent = d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  $("#date").textContent = d.toLocaleDateString("en-GB",{weekday:"short",day:"2-digit",month:"short",year:"numeric"});
+}
+tick(); setInterval(tick, 1000);
+
+/* ------------------------------------------------------------------ greeting */
+function renderHello(){
+  const h = new Date().getHours();
+  const part = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const words = (part + ",").split(" ").map(w => [w, false]).concat([[state.name + ".", true]]);
+  $("#hello").innerHTML = words.map(([w, it], i) =>
+    `<span class="w"><span style="--i:${i}">${it ? `<em>${w}</em>` : w}</span></span>`).join(" ");
+}
+
+/* ------------------------------------------------------------------ guardian */
+function guardRows(){
+  const g = GUARD[state.guardian];
+  return [
+    {icon:"target", label:"Risk zone alerts", on:g.monitoring,
+     detail: g.monitoring ? (g.regions > 0 ? `Watching ${g.regions} ${g.regions === 1 ? "zone" : "zones"} nearby` : "Active — nothing nearby to watch")
+                          : g.zoneOn ? "Switched on, but not running" : "Off",
+     warn: g.zoneOn && !g.monitoring},
+    {icon:"mic", label:"Shout for help", on:g.voice, detail:g.voice ? "Listening for your phrases" : "Off", warn:false},
+    {icon:"shake", label:"Shake for help", on:g.shake, detail:g.shake ? "Watching for a hard shake" : "Off", warn:false},
+  ];
+}
+function guardTitle(rows){
+  const a = rows.filter(r => r.on).length;
+  return a === 0 ? "Nothing is armed" : a === rows.length ? "Fully protected" : `${a} of ${rows.length} armed`;
+}
+function renderGuard(){
+  const rows = guardRows();
+  const active = rows.filter(r => r.on).length;
+  $("#guard").innerHTML = `
+    <p class="g-title">${guardTitle(rows)}</p>
+    <div class="meter" aria-hidden="true">
+      ${rows.map((r, i) => `<span class="${r.on ? "on" : r.warn ? "warn" : ""}" style="--d:${1200 + i * 120}ms"></span>`).join("")}
+    </div>
+    <div class="meter-cap mono"><span>Armed</span><span class="num">${active} / ${rows.length}</span></div>
+    <div class="g-rows">
+      ${rows.map(r => `
+        <div class="g-row ${r.warn ? "warn" : r.on ? "on" : ""}">
+          <span class="ic">${icon(r.icon)}</span>
+          <span><b>${r.label}</b><small>${r.detail}</small></span>
+          <span class="state">${r.warn ? "CHECK" : r.on ? "ON" : "OFF"}</span>
+        </div>`).join("")}
+    </div>`;
+}
+
+/* ------------------------------------------------------------------ risk */
+function topo(w, h, centres, rings, seed){
+  let out = "";
+  centres.forEach(([cx, cy, step], c) => {
+    for (let k = 1; k <= rings; k++){
+      const r = k * step; let d = "";
+      for (let a = 0; a <= 120; a++){
+        const t = a / 120 * Math.PI * 2;
+        const rr = r * (1 + .16 * Math.sin(3 * t + seed + k * .35 + c) + .07 * Math.sin(5 * t - seed * 2 + k * .6));
+        d += (a ? "L" : "M") + (cx + rr * Math.cos(t) * 1.25).toFixed(1) + " " + (cy + rr * Math.sin(t)).toFixed(1);
+      }
+      out += `<path pathLength="1" d="${d}Z" style="animation-delay:${(c * rings + k) * 60}ms"/>`;
+    }
+  });
+  return out;
+}
+function countUp(el, to){
+  if (reduced){ el.textContent = to; return; }
+  const t0 = performance.now(), dur = 1100;
+  const step = now => {
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(2, -10 * p);
+    el.textContent = Math.round(to * (p === 1 ? 1 : e));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  el.textContent = 0; setTimeout(() => requestAnimationFrame(step), 950);
+}
+function renderRisk(){
+  const el = $("#risk");
+  if (state.data === "loading"){
+    el.innerHTML = `<div class="risk-body"><div>
+      <span class="sk" style="width:120px;height:96px"></span>
+      <span class="sk" style="width:70%;height:14px;margin-top:18px"></span>
+      <span class="sk" style="width:100%;height:10px;margin-top:26px"></span>
+      <span class="sk" style="width:85%;height:14px;margin-top:30px"></span></div>
+      <div class="plot"><div class="grid"></div><div class="scan"></div></div></div>`;
+    return;
+  }
+  if (state.data === "failed"){
+    el.innerHTML = `<p class="note err">Could not load the map's risk reading. Open the map to try again.</p>`;
+    return;
+  }
+  const flags = state.data === "empty" ? [] : FLAGS;
+  const counts = BANDS.map(b => ({...b, n: flags.filter(f => band(f.s).label === b.label).length}));
+  const top = [...flags].sort((a, b) => b.s - a.s)[0];
+
+  // the plot: the fetched box, padded, flags placed by their real coordinates
+  const lats = FLAGS.map(f => f.lat), lons = FLAGS.map(f => f.lon);
+  const pad = .1;
+  const minLa = Math.min(...lats), maxLa = Math.max(...lats), minLo = Math.min(...lons), maxLo = Math.max(...lons);
+  const X = lo => (pad + (1 - 2 * pad) * (lo - minLo) / (maxLo - minLo)) * 100;
+  const Y = la => (pad + (1 - 2 * pad) * (1 - (la - minLa) / (maxLa - minLa))) * 100;
+  const order = [...flags].sort((a, b) => a.s - b.s);
+  const dots = order.map((f, i) => {
+    const b = band(f.s), size = 9 + f.s / 4;
+    return `<button class="dot ${f === top ? "top" : ""}" data-tip="${i}" aria-label="${b.label}: ${f.m}"
+      style="left:${X(f.lon)}%;top:${Y(f.lat)}%;width:${size}px;height:${size}px;background:${b.c};color:${b.c};animation-delay:${1300 + i * 70}ms"></button>`;
+  }).join("");
+
+  el.innerHTML = `
+    <div class="risk-body">
+      <div>
+        ${flags.length
+          ? `<p class="big num" id="bigN">${flags.length}</p>
+             <div class="big-cap"><b>active ${flags.length === 1 ? "flag" : "flags"}</b> across the city</div>
+             <div class="bar" aria-hidden="true">${counts.filter(c => c.n).map((c, i) =>
+                `<span style="flex:${c.n};background:${c.c};animation-delay:${1250 + i * 150}ms"></span>`).join("")}</div>
+             <div class="legend">${counts.filter(c => c.n).map(c => `<span><i style="background:${c.c}"></i><b>${c.n}</b> ${c.label}</span>`).join("")}</div>
+             <div class="worst"><span class="mono">Highest right now · ${band(top.s).label}</span><q>${top.m}</q></div>`
+          : `<p class="empty-title">Nothing flagged right now</p>
+             <div class="big-cap">The map is clear for the area we read.</div>`}
+      </div>
+      <div class="plot" id="plot">
+        <div class="grid"></div>
+        <svg class="topo" viewBox="0 0 400 400" preserveAspectRatio="none">${topo(400, 400, [[140, 150, 26], [300, 290, 20]], 7, 1.3)}</svg>
+        <span class="tick" style="left:10px;top:10px">${maxLa.toFixed(2)}°N</span>
+        <span class="tick" style="left:10px;bottom:10px">${minLa.toFixed(2)}°N</span>
+        <span class="tick" style="right:10px;bottom:10px">${maxLo.toFixed(2)}°E</span>
+        <span class="cross" style="left:${X(90.4125)}%;top:${Y(23.8103)}%"></span>
+        ${dots}
+        <div class="tip" id="tip"></div>
+      </div>
+    </div>`;
+  if (flags.length) countUp($("#bigN"), flags.length);
+
+  const tip = $("#tip"), plot = $("#plot");
+  plot.querySelectorAll(".dot").forEach(d => {
+    const f = order[+d.dataset.tip];
+    const show = () => {
+      tip.innerHTML = `<span class="mono">${band(f.s).label} · ${Math.round(f.s)}/100</span>${f.m}`;
+      const pr = plot.getBoundingClientRect(), dr = d.getBoundingClientRect();
+      let x = dr.left - pr.left + dr.width / 2 + 12, y = dr.top - pr.top - 8;
+      tip.classList.add("on");
+      if (x + tip.offsetWidth > pr.width - 8) x = dr.left - pr.left - tip.offsetWidth - 12;
+      if (y + tip.offsetHeight > pr.height - 8) y = pr.height - tip.offsetHeight - 8;
+      tip.style.left = x + "px"; tip.style.top = Math.max(8, y) + "px";
+    };
+    d.addEventListener("mouseenter", show); d.addEventListener("focus", show);
+    d.addEventListener("mouseleave", () => tip.classList.remove("on")); d.addEventListener("blur", () => tip.classList.remove("on"));
+    d.addEventListener("click", () => toast("Open the map", "/map"));
+  });
+}
+
+/* ------------------------------------------------------------------ news */
+function when(iso){
+  const at = new Date(iso), today = new Date().toDateString() === at.toDateString();
+  return today ? at.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
+               : at.toLocaleDateString("en-GB", {day:"numeric", month:"short"});
+}
+function renderNews(){
+  const el = $("#news");
+  if (state.data === "loading"){
+    el.innerHTML = `<div class="news">${[0,1,2].map(() => `<article class="story">
+      <span class="sk" style="width:45%;height:11px"></span><span class="sk" style="width:95%;height:20px"></span><span class="sk" style="width:70%;height:20px"></span></article>`).join("")}</div>`;
+    return;
+  }
+  if (state.data !== "ok"){
+    el.innerHTML = `<p class="note">${state.data === "failed" ? "Could not load the headlines."
+      : "No articles read yet. Headlines that produce a flag on the map show up here."}</p>`;
+    return;
+  }
+  el.innerHTML = `<div class="news">${NEWS.slice(0, 3).map((n, i) => `
+    <a href="#" class="story" data-go="/map/news" data-name="See everything we read">
+      <span class="meta mono"><span class="o">${n.o}</span><span>·</span><span>${when(n.at)}</span></span>
+      <h3 lang="bn"><span>${n.t}</span></h3>
+      <span class="n num">0${i + 1}</span>
+    </a>`).join("")}</div>`;
+}
+
+/* ------------------------------------------------------------------ lede */
+function renderLede(){
+  const rows = guardRows(), active = rows.filter(r => r.on).length, warn = rows.some(r => r.warn);
+  const g = warn ? `Risk zone alerts are <span class="tag" style="background:var(--warn-soft);color:var(--warn)">ON · NOT RUNNING</span>`
+    : active === 0 ? `Nothing is armed on this device`
+    : active === rows.length ? `All three protections are armed`
+    : `${active} of ${rows.length} protections armed`;
+  let m = "";
+  if (state.data === "ok"){
+    const worst = band(Math.max(...FLAGS.map(f => f.s))).label.toLowerCase();
+    m = ` and the map shows <b>${FLAGS.length} active flags</b> around Dhaka, the highest at ${worst}.`;
+  } else if (state.data === "empty") m = " and nothing is flagged on the map.";
+  else if (state.data === "loading") m = ". Reading the map…";
+  else m = ". The map could not be read just now.";
+  $("#lede").innerHTML = g + m;
+}
+
+function renderAll(){ renderHello(); renderLede(); renderRisk(); renderGuard(); renderNews(); }
+
+/* ------------------------------------------------------------------ chrome */
+$("#bgTopo").innerHTML = topo(900, 640, [[620, 260, 34]], 9, .4);
+renderAll();
+
+let tt;
+function toast(name, path){
+  const t = $("#toast");
+  t.innerHTML = `${name} <span class="mono">→ ${path}</span>`;
+  t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 2200);
+}
+document.addEventListener("click", e => {
+  const go = e.target.closest("[data-go]");
+  if (go){ e.preventDefault(); toast(go.dataset.name || go.textContent.trim(), go.dataset.go); return; }
+  if (e.target.closest("[data-sos]")){ toast("Starts the SOS flow, exactly as today", "sos.start('button')"); }
+});
+
+/* theme: ink spreads from wherever you clicked */
+function setTheme(next, x, y){
+  const apply = () => {
+    document.documentElement.dataset.theme = next;
+    document.querySelectorAll("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", b.dataset.themeSet === next));
+    document.querySelector("[data-theme-flip] use").setAttribute("href", next === "dark" ? "#i-sun" : "#i-moon");
+  };
+  if (!document.startViewTransition || reduced){ apply(); return; }
+  const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(apply).ready.then(() => {
+    document.documentElement.animate(
+      {clipPath:[`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`]},
+      {duration:700, easing:"cubic-bezier(.2,.7,.1,1)", pseudoElement:"::view-transition-new(root)"});
+  });
+}
+document.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", e =>
+  setTheme(b.dataset.themeSet, e.clientX, e.clientY)));
+$("[data-theme-flip]").addEventListener("click", e =>
+  setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", e.clientX, e.clientY));
+if (matchMedia("(prefers-color-scheme: dark)").matches) setTheme("dark", 0, 0);
+
+/* demo panel */
+const demo = $("#demo");
+$("#demoBtn").addEventListener("click", () => {
+  const open = demo.classList.toggle("open");
+  $("#demoBtn").setAttribute("aria-expanded", open);
+});
+function syncDemo(){
+  demo.querySelectorAll(".opts[data-key]").forEach(g => g.querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-pressed", state[g.dataset.key] === b.dataset.v)));
+}
+demo.querySelectorAll(".opts[data-key] button").forEach(b => b.addEventListener("click", () => {
+  state[b.parentElement.dataset.key] = b.dataset.v; syncDemo(); renderLede(); renderRisk(); renderGuard(); renderNews();
+}));
+$("#replay").addEventListener("click", () => {
+  const w = $(".wrap"); w.style.display = "none"; void w.offsetHeight; w.style.display = "";
+  renderAll();
+});
+syncDemo();
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@ import axios, {
   AxiosResponse,
   AxiosError,
 } from 'axios';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../platform/secureStore';
 import { supabase } from '../lib/supabase';
 import { API_BASE_URL, API_TIMEOUT, STORAGE_KEYS } from '../constants';
 import { ApiResponse, ApiError } from '../types';

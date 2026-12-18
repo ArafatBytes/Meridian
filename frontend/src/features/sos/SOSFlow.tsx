@@ -21,10 +21,12 @@ import { useStyles } from '../../theme/useStyles';
 import type { Palette } from '../../theme/palette';
 import { fontFamily, radius, space, type } from '../../theme/type';
 import { Sheet } from '../../components/motion';
+import { isWeb } from '../../platform';
 import Dialog from '../../components/Dialog';
 import { TAB_BAR_HEIGHT } from '../../navigation/metrics';
 import { SOSCameraModal } from '../../components/SOSCameraModal';
 import type { SosController } from './useSOS';
+import { SOSLocationSheet } from './SOSLocationSheet';
 
 /**
  * One fact about the send.
@@ -70,6 +72,16 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
 
   return (
     <>
+      {/* Web only: renders nothing unless a location question is open. */}
+      <SOSLocationSheet sos={sos} />
+      <Dialog
+        visible={sos.locationNotice !== null}
+        title="Using your last known position"
+        message={sos.locationNotice ?? ''}
+        tone="warn"
+        icon="location-outline"
+        onClose={sos.dismissLocationNotice}
+      />
       <SOSCameraModal
         visible={sos.cameraVisible}
         onClose={sos.cancel}
@@ -107,8 +119,8 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
 
         <Text style={styles.subtitle}>
           {sos.stage === 'sending'
-            ? 'Evidence uploaded. Sending the alert — do not close the app.'
-            : 'Please do not close the app'}
+            ? `Evidence uploaded. Sending the alert — do not close the ${isWeb ? 'tab' : 'app'}.`
+            : `Please do not close the ${isWeb ? 'tab' : 'app'}`}
         </Text>
 
         <TouchableOpacity
@@ -179,7 +191,9 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
             <Text style={styles.resultLead}>
               {result.contactsNotified > 0
                 ? 'Your location has gone out to your emergency contacts.'
-                : 'Your location was recorded, but nobody was reachable.'}
+                : result.policeStation
+                  ? 'Your location was emailed to the police station, but not to any of your contacts.'
+                  : 'Your location was recorded, but nobody was reachable.'}
             </Text>
 
             <View style={styles.facts}>
@@ -224,9 +238,9 @@ export const SOSFlow: React.FC<{ sos: SosController }> = ({ sos }) => {
             </View>
 
             {/*
-              Said plainly rather than hidden. Zero contacts means the alert
-              reached nobody, which the person needs to know now — not the
-              next time they need it.
+              Said plainly rather than hidden. Zero contacts means no contact
+              was emailed (only a police station, if one is named above), which
+              the person needs to know now — not the next time they need it.
             */}
             {result.contactsNotified === 0 && (
               <Text style={styles.resultNote}>

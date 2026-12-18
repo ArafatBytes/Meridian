@@ -47,7 +47,10 @@ import {
   useAnimatedValue,
 } from '../../components/motion';
 import { Animated, Easing } from 'react-native';
-import { TAB_BAR_CLEARANCE } from '../../navigation/metrics';
+import { useTabBarClearance } from '../../navigation/metrics';
+import { useBreakpoint } from '../../platform';
+import { HomeDashboard } from './HomeDashboard';
+import { useHomeSummary } from './dashboard';
 import { useAuthStore } from '../../store';
 import { useSosController } from '../../features/guardian/GuardianProvider';
 import { useGuardianStore } from '../../features/guardian/guardianStore';
@@ -63,6 +66,10 @@ const HomeScreen: React.FC = () => {
   const { t, type, space, radius } = useTheme();
   const { user } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const tabClearance = useTabBarClearance();
+  const breakpoint = useBreakpoint();
+  const wide = breakpoint !== 'phone';
+  const summary = useHomeSummary(wide);
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const rootNavigation = useNav<NavigationProp<Record<string, object | undefined>>>();
 
@@ -75,6 +82,7 @@ const HomeScreen: React.FC = () => {
   // There is now exactly one controller, one shake listener and one voice guard,
   // all in `features/guardian/GuardianProvider`. This is a consumer.
   const sos = useSosController();
+  const startSos = () => sos.start('button');
 
   const { voiceArmed, shakeEnabled, zoneAlertsEnabled } = useGuardianStore();
   const [zones, setZones] = useState<ZoneWatchStatus | null>(null);
@@ -119,6 +127,67 @@ const HomeScreen: React.FC = () => {
 
   const firstName = user?.name?.split(' ')[0] ?? 'there';
 
+  const actions = [
+    {
+      key: 'report',
+      icon: <Ionicons name="document-text" size={26} color={t.brand} />,
+      label: 'Report crime',
+      hint: 'Add a flag',
+      onPress: () => goToTab('Reports', 'AddReport'),
+    },
+    {
+      key: 'route',
+      icon: <MaterialCommunityIcons name="map-marker-path" size={26} color={t.info} />,
+      label: 'Plan a route',
+      hint: 'Safer path',
+      onPress: () => navigation.navigate('Map'),
+    },
+    {
+      key: 'map',
+      icon: <Ionicons name="location" size={26} color={t.accent} />,
+      label: 'Live map',
+      hint: 'Risk nearby',
+      onPress: () => navigation.navigate('Map'),
+    },
+    {
+      key: 'contacts',
+      icon: <Ionicons name="people" size={26} color={t.warn} />,
+      label: 'Contacts',
+      hint: 'Who we call',
+      onPress: () => goToTab('Profile', 'EmergencyContacts'),
+    },
+  ];
+
+  const protection = (
+    <ProtectionCard
+      zones={zones}
+      zoneAlertsEnabled={zoneAlertsEnabled}
+      voiceArmed={voiceArmed}
+      shakeEnabled={shakeEnabled}
+      onPress={() => goToTab('Profile', 'Guardian')}
+    />
+  );
+
+  // Web dashboard at tablet width and up (Nakib's redesign, see
+  // `HomeDashboard.web.tsx`). Phone widths and native fall through to the
+  // layout below, untouched.
+  if (wide) {
+    return (
+      <HomeDashboard
+        firstName={firstName}
+        summary={summary}
+        guardian={{ zones, zoneAlertsEnabled, voiceArmed, shakeEnabled }}
+        onSos={startSos}
+        onReport={() => goToTab('Reports', 'AddReport')}
+        onRoute={() => navigation.navigate('Map')}
+        onMap={() => navigation.navigate('Map')}
+        onContacts={() => goToTab('Profile', 'EmergencyContacts')}
+        onGuardian={() => goToTab('Profile', 'Guardian')}
+        onNews={() => goToTab('Map', 'News')}
+      />
+    );
+  }
+
   return (
     <Aurora intensity="ambient" style={styles.fill}>
       <ScrollView
@@ -130,7 +199,7 @@ const HomeScreen: React.FC = () => {
             paddingHorizontal: space.lg,
             // The tab bar floats over this screen now, so the last card has to
             // be pushed clear of it. See `TAB_BAR_CLEARANCE`.
-            paddingBottom: insets.bottom + TAB_BAR_CLEARANCE,
+            paddingBottom: insets.bottom + tabClearance,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -160,18 +229,12 @@ const HomeScreen: React.FC = () => {
         {/* SOS. The only warm gradient in the app, and the largest tap target on
             the screen — both deliberate. */}
         <Reveal index={1} style={{ marginTop: space.xl }}>
-          <SosButton onPress={() => sos.start('button')} />
+          <SosButton onPress={startSos} />
         </Reveal>
 
         {/* Real protection state. */}
         <Reveal index={2} style={{ marginTop: space.xl }}>
-          <ProtectionCard
-            zones={zones}
-            zoneAlertsEnabled={zoneAlertsEnabled}
-            voiceArmed={voiceArmed}
-            shakeEnabled={shakeEnabled}
-            onPress={() => goToTab('Profile', 'Guardian')}
-          />
+          {protection}
         </Reveal>
 
         <Reveal index={3} style={{ marginTop: space.xl }}>
@@ -181,38 +244,7 @@ const HomeScreen: React.FC = () => {
         </Reveal>
 
         <View style={[styles.grid, { marginTop: space.md }]}>
-          {[
-            {
-              key: 'report',
-              icon: <Ionicons name="document-text" size={26} color={t.brand} />,
-              label: 'Report crime',
-              hint: 'Add a flag',
-              onPress: () => goToTab('Reports', 'AddReport'),
-            },
-            {
-              key: 'route',
-              icon: (
-                <MaterialCommunityIcons name="map-marker-path" size={26} color={t.info} />
-              ),
-              label: 'Plan a route',
-              hint: 'Safer path',
-              onPress: () => navigation.navigate('Map'),
-            },
-            {
-              key: 'map',
-              icon: <Ionicons name="location" size={26} color={t.accent} />,
-              label: 'Live map',
-              hint: 'Risk nearby',
-              onPress: () => navigation.navigate('Map'),
-            },
-            {
-              key: 'contacts',
-              icon: <Ionicons name="people" size={26} color={t.warn} />,
-              label: 'Contacts',
-              hint: 'Who we call',
-              onPress: () => goToTab('Profile', 'EmergencyContacts'),
-            },
-          ].map((action, i) => (
+          {actions.map((action, i) => (
             // The stagger continues from the header rather than restarting, so
             // the screen reads as one entrance instead of two.
             <Reveal key={action.key} index={4 + i} style={styles.gridItem}>
@@ -286,8 +318,13 @@ const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
     return () => loop.stop();
   }, [ping]);
 
-  return (
+  const wrap = (children: React.ReactNode) => (
     <Pressable3D onPress={onPress} tilt={3} accessibilityLabel="Send an SOS">
+      {children}
+    </Pressable3D>
+  );
+
+  return wrap(
       <View>
         <Animated.View
           pointerEvents="none"
@@ -332,8 +369,7 @@ const SosButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
             </Text>
           </View>
         </Grad>
-      </View>
-    </Pressable3D>
+      </View>,
   );
 };
 
@@ -400,8 +436,13 @@ const ProtectionCard: React.FC<{
 
   const active = rows.filter((row) => row.on).length;
 
-  return (
+  const wrap = (children: React.ReactNode) => (
     <Pressable3D onPress={onPress} accessibilityLabel="Open Guardian settings">
+      {children}
+    </Pressable3D>
+  );
+
+  return wrap(
       <Glass padding={space.lg} radius={radius.card} elevated>
         <View style={styles.cardHead}>
           <View style={styles.headerText}>
@@ -468,8 +509,7 @@ const ProtectionCard: React.FC<{
           <Text style={[type.label, { color: t.brand }]}>Open Guardian</Text>
           <Ionicons name="chevron-forward" size={14} color={t.brand} />
         </View>
-      </Glass>
-    </Pressable3D>
+      </Glass>,
   );
 };
 

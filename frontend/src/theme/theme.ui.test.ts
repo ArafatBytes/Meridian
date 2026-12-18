@@ -296,6 +296,8 @@ describe('every dialog is a Sheet', () => {
     'components/motion/Sheet.tsx',
     // The viewfinder. Full-screen over a live camera feed; see the note there.
     'components/SOSCameraModal.tsx',
+    // Its web version: the same takeover over a getUserMedia feed.
+    'components/SOSCameraModal.web.tsx',
   ];
 
   const offenders: string[] = [];
@@ -401,7 +403,15 @@ describe('glassSurface is only used over something', () => {
    * MapScreen is the deliberate exception: its backdrop is the map itself, which
    * is a far better thing to be translucent over than any gradient.
    */
-  const EXEMPT = ['screens/Map/MapScreen.tsx'];
+  // The web SOS camera is exempt for the same reason: its backdrop is the live
+  // camera feed.
+  // WebPushCard is a card, not a screen: it is only rendered inside
+  // AlertPreferencesScreen, which draws the Aurora behind it.
+  const EXEMPT = [
+    'screens/Map/MapScreen.tsx',
+    'components/SOSCameraModal.web.tsx',
+    'features/alerts/WebPushCard.tsx',
+  ];
   const offenders: string[] = [];
 
   for (const file of sourceFiles()) {

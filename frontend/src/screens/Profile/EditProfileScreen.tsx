@@ -27,6 +27,9 @@ import { supabase } from '../../lib/supabase';
 import { uploadAvatar } from '../../lib/supabase-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { ProfileStackParamList } from '../../types';
+import { useEmbedded, useBodyWidth } from './webShared';
+import { useIsWide } from '../../platform/responsive';
+import { PageHeader } from '../../components/web/PageHeader';
 
 // @ts-ignore - generated types fight `style` in this RN version
 const Grad = LinearGradient as any;
@@ -45,6 +48,9 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { user, setUser } = useAuthStore();
+  const { embedded } = useEmbedded();
+  const bodyWidth = useBodyWidth('form');
+  const wide = useIsWide();
 
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -246,7 +252,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
         title: 'Profile saved',
         tone: 'info',
         icon: 'checkmark-circle-outline',
-        actions: [{ label: 'Done', primary: true, onPress: () => navigation.goBack() }],
+        actions: [{ label: 'Done', primary: true, onPress: () => { if (!embedded) navigation.goBack(); } }],
       });
     } catch (error: any) {
       dialog.show({
@@ -371,18 +377,30 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, embedded && { backgroundColor: 'transparent' }]}>
       {/* The ambient field, behind everything. `glassSurface` is a
           translucent fill and needs something to be translucent over —
           see the note in theme/surfaces.ts. */}
-      <Aurora intensity="ambient" />
-      {/* Header */}
-      <Grad
+      {!embedded && <Aurora intensity="ambient" />}
+      {/* Header. In the desktop settings pane the pane draws the title. */}
+      {!embedded && wide ? (
+        <View style={[bodyWidth ?? { width: '100%', maxWidth: 1120, alignSelf: 'center' }, { paddingHorizontal: space.xl }]}>
+          <PageHeader
+            section="Profile"
+            title="Edit"
+            accent="profile"
+            lede="Your name, phone number and photo. Your email can't be changed."
+            onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+            backLabel="Profile"
+          />
+        </View>
+      ) : null}
+      {!embedded && !wide && <Grad
         colors={g.aurora}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityLabel="Go back"
           style={styles.headerButton}
           onPress={() => navigation.goBack()}
         >
@@ -390,7 +408,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Edit Profile</Text>
         <View style={styles.headerButton} />
-      </Grad>
+      </Grad>}
 
       <ScrollView
         style={styles.content}
@@ -398,7 +416,9 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
           styles.scrollContent,
           { paddingBottom: insets.bottom + space.xxl },
         ]}
+        keyboardShouldPersistTaps="handled"
       >
+        <View style={bodyWidth}>
         {/* Avatar Section */}
         <View style={styles.avatarSection}>
           <TouchableOpacity
@@ -423,7 +443,9 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               </View>
             )}
           </TouchableOpacity>
-          <Text style={styles.avatarHint}>Tap to change profile picture</Text>
+          <Text style={styles.avatarHint}>
+            {Platform.OS === 'web' ? 'Change profile picture' : 'Tap to change profile picture'}
+          </Text>
         </View>
 
         {/* Profile Information */}
@@ -453,6 +475,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                 onChangeText={setName}
                 placeholder="Enter your name"
                 placeholderTextColor={t.textFaint}
+                returnKeyType="done"
+                onSubmitEditing={handleSaveProfile}
               />
             </View>
           </View>
@@ -472,6 +496,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                 placeholder="Enter your phone number"
                 placeholderTextColor={t.textFaint}
                 keyboardType="phone-pad"
+                returnKeyType="done"
+                onSubmitEditing={handleSaveProfile}
               />
             </View>
           </View>
@@ -524,7 +550,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                     style={styles.textInput}
                     value={newPassword}
                     onChangeText={setNewPassword}
-                    placeholder="Enter new password (min 6 characters)"
+                    placeholder="Enter new password (min 8 characters)"
                     placeholderTextColor={t.textFaint}
                     secureTextEntry
                   />
@@ -546,6 +572,8 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                     placeholder="Confirm new password"
                     placeholderTextColor={t.textFaint}
                     secureTextEntry
+                    returnKeyType="done"
+                    onSubmitEditing={handleChangePassword}
                   />
                 </View>
               </View>
@@ -586,6 +614,7 @@ const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
             </>
           )}
         </TouchableOpacity>
+        </View>
       </ScrollView>
 
       <Dialog {...dialog.props} />

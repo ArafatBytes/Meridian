@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian · logo concepts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F6F9FC; --surface: #fff; --ink: #0F172A; --ink-2: #475569; --ink-3: #94A3B8;
+    --rule: #E2E8F0; --brand: #0EA5E9; --brand-strong: #0369A1;
+    --tile-dark: #081226; --tile-dark-2: #0B1B36;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.55 Inter, system-ui, sans-serif; padding: 56px 48px 96px; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  .eyebrow { font: 500 12px 'JetBrains Mono', monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--brand-strong); }
+  h1 { font: 700 52px/1.05 Sora, sans-serif; letter-spacing: -.03em; margin: 10px 0 12px; }
+  h1 span { background: linear-gradient(90deg, #22D3EE, #0EA5E9, #2563EB); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { color: var(--ink-2); max-width: 680px; font-size: 17px; }
+
+  /* home screen strip */
+  .home { margin: 40px 0 56px; border-radius: 28px; padding: 36px 40px 30px; color: #fff;
+    background: radial-gradient(120% 140% at 0% 0%, #1E3A5F 0%, #0B1220 55%, #05080F 100%); }
+  .home h3 { font: 500 12px 'JetBrains Mono', monospace; letter-spacing: .12em; text-transform: uppercase; opacity: .6; margin-bottom: 22px; }
+  .home-row { display: flex; gap: 40px; flex-wrap: wrap; align-items: flex-start; }
+  .app { width: 76px; text-align: center; font-size: 12px; }
+  .app svg, .app img { width: 64px; height: 64px; display: block; margin: 0 auto 8px; border-radius: 15px; }
+  .app.circle svg { border-radius: 50%; }
+  .app small { display: block; opacity: .55; font-size: 10.5px; }
+  .home-row.light { margin-top: 26px; padding-top: 26px; border-top: 1px solid rgba(255,255,255,.1); }
+
+  /* concept cards */
+  .concept { background: var(--surface); border: 1px solid var(--rule); border-radius: 28px; padding: 36px 40px 40px; margin-bottom: 28px;
+    box-shadow: 0 1px 0 rgba(15,23,42,.02), 0 20px 40px -28px rgba(15,23,42,.18); }
+  .c-head { display: flex; align-items: baseline; gap: 16px; border-bottom: 1px solid var(--rule); padding-bottom: 18px; margin-bottom: 28px; }
+  .c-head .num { font: 500 13px 'JetBrains Mono', monospace; color: var(--brand); }
+  .c-head h2 { font: 600 28px Sora, sans-serif; letter-spacing: -.02em; }
+  .c-head p { color: var(--ink-2); margin-left: auto; max-width: 520px; text-align: right; font-size: 14px; }
+  .c-body { display: grid; grid-template-columns: 240px 1fr; gap: 40px; align-items: start; }
+  .hero svg { width: 240px; height: 240px; border-radius: 54px; display: block; box-shadow: 0 30px 50px -30px rgba(8,18,38,.6); }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+  .cell { text-align: center; }
+  .cell .box { height: 128px; border-radius: 18px; display: grid; place-items: center; background: #F1F5F9; }
+  .cell .box.dark { background: #0B1220; }
+  .cell .box.tint { background: #E8EEF6; }
+  .cell label { display: block; margin-top: 8px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .cell svg { width: 96px; height: 96px; }
+  .cell .r-ios { border-radius: 22px; }
+  .cell .r-circle { border-radius: 50%; }
+  .cell .r-light { border-radius: 22px; box-shadow: 0 0 0 1px #E2E8F0, 0 8px 18px -10px rgba(15,23,42,.25); }
+  .sizes { display: flex; align-items: flex-end; justify-content: center; gap: 14px; }
+  .sizes svg:nth-child(1) { width: 48px; height: 48px; border-radius: 11px; }
+  .sizes svg:nth-child(2) { width: 32px; height: 32px; border-radius: 7px; }
+  .sizes svg:nth-child(3) { width: 16px; height: 16px; border-radius: 4px; }
+  .lockups { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 22px; }
+  .lock { border-radius: 18px; padding: 26px 28px; display: flex; align-items: center; gap: 14px; }
+  .lock.light { background: #F1F5F9; }
+  .lock.dark { background: #0B1220; color: #fff; }
+  .lock svg { width: 44px; height: 44px; flex: none; }
+  .lock b { font: 600 28px Sora, sans-serif; letter-spacing: -.025em; }
+  .pick { display: inline-block; margin-left: 10px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: .08em; text-transform: uppercase;
+    color: #fff; background: linear-gradient(90deg, #0EA5E9, #2563EB); border-radius: 99px; padding: 4px 10px; vertical-align: middle; }
+  footer { color: var(--ink-3); font-size: 13px; margin-top: 40px; }
+  @media (max-width: 900px) {
+    body { padding: 32px 20px 64px; }
+    .c-body { grid-template-columns: 1fr; }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .c-head { flex-wrap: wrap; } .c-head p { margin-left: 0; text-align: left; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Meridian · brand · draft</div>
+  <h1>Logo <span>concepts</span></h1>
+  <p class="lede">Five directions for the app icon, the splash screen and the logo inside the app. Flat shapes in the Aurora palette (cyan to blue), no glow and no 3D, so each holds up at home-screen size and as a one-colour themed icon.</p>
+
+  <section class="home">
+    <h3>On a home screen, at real size</h3>
+    <div class="home-row" id="home-ios"></div>
+    <div class="home-row light" id="home-android"></div>
+  </section>
+
+  <div id="concepts"></div>
+
+  <footer>Drawn as SVG on a 100-unit grid; the final icons get exported from these masters to every size Android, iOS and the web need.</footer>
+</div>
+
+<script>
+/*
+ * Each mark draws on a 100 × 100 grid, centred, inside the Android adaptive
+ * safe zone (a 66-unit circle) so nothing gets cropped by any launcher mask.
+ * `c` gives its colours: a = main fill (gradient or solid), b = second fill,
+ * muted = a quieter tone of the same, for faceted or secondary parts.
+ */
+let uid = 0;
+const AURORA = ['#22D3EE', '#0EA5E9', '#2563EB'];
+const AURORA_DARK = ['#67E8F9', '#38BDF8', '#3B82F6'];
+
+const marks = [
+  {
+    name: 'The meridian line',
+    note: 'A line of longitude through a globe, and one point fixed on it: you are here, and someone knows it.',
+    pick: true,
+    draw: c => `
+      <circle cx="50" cy="50" r="29" fill="none" stroke="${c.a}" stroke-width="5.5"/>
+      <path d="M47 21.2 A12 29 0 0 1 47 78.8" fill="none" stroke="${c.a}" stroke-width="5.5" stroke-linecap="round"/>
+      <circle cx="59" cy="50" r="9.5" fill="${c.bg}"/>
+      <circle cx="59" cy="50" r="6.5" fill="${c.b}"/>`,
+  },
+  {
+    name: 'Shield-pin',
+    note: 'A map pin and a shield in one stroke, the two halves of the app: where you are, and staying safe.',
+    draw: c => `
+      <path d="M74 33 V44 C74 61 63 74 50 84 C37 74 26 61 26 44 V26 L50 17 L66 23" fill="none" stroke="${c.a}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="50" cy="45" r="8.5" fill="${c.b}"/>`,
+  },
+  {
+    name: 'Contour M',
+    note: 'An M drawn as contour lines, the same topography as the web backdrop and the risk map.',
+    draw: c => {
+      const id = 'm' + (++uid);
+      const p = 'M22 72 V36 L50 60 L78 36 V72';
+      return `
+      <mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+        <path d="${p}" fill="none" stroke="#fff" stroke-width="25" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="${p}" fill="none" stroke="#000" stroke-width="17" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="${p}" fill="none" stroke="#fff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="${p}" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      </mask>
+      <rect x="0" y="0" width="100" height="100" fill="${c.a}" mask="url(#${id})"/>`;
+    },
+  },
+  {
+    name: 'Signal orbit',
+    note: 'A point with a ring that opens at the top right, and a signal leaving through the gap: an SOS going out.',
+    pick: true,
+    draw: c => {
+      const arc = (r, a0, a1) => {
+        const rad = d => d * Math.PI / 180;
+        const x0 = 50 + r * Math.cos(rad(a0)), y0 = 50 + r * Math.sin(rad(a0));
+        const x1 = 50 + r * Math.cos(rad(a1)), y1 = 50 + r * Math.sin(rad(a1));
+        const large = ((a1 - a0 + 360) % 360) > 180 ? 1 : 0;
+        return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+      };
+      return `
+      <circle cx="50" cy="50" r="10" fill="${c.b}"/>
+      <path d="${arc(23, -10, 260)}" fill="none" stroke="${c.a}" stroke-width="5.5" stroke-linecap="round"/>
+      <path d="${arc(34, -78, -12)}" fill="none" stroke="${c.a}" stroke-width="5.5" stroke-linecap="round"/>`;
+    },
+  },
+  {
+    name: 'North mark',
+    note: 'A faceted needle pointing north inside a thin ring: direction, and getting home.',
+    draw: c => `
+      <circle cx="50" cy="50" r="32" fill="none" stroke="${c.ring}" stroke-width="2.5"/>
+      <path d="M50 18 L50 50 L39 50 Z" fill="${c.f1}"/>
+      <path d="M50 18 L61 50 L50 50 Z" fill="${c.f2}"/>
+      <path d="M39 50 L50 50 L50 82 Z" fill="${c.f3}"/>
+      <path d="M50 50 L61 50 L50 82 Z" fill="${c.f4}"/>`,
+  },
+];
+
+/* Colour sets. `grad` puts an Aurora gradient in a <defs> and returns its url. */
+function scheme(kind) {
+  const id = 'g' + (++uid);
+  const grad = stops => `<defs><linearGradient id="${id}" x1="18" y1="14" x2="82" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="${stops[0]}"/><stop offset=".5" stop-color="${stops[1]}"/><stop offset="1" stop-color="${stops[2]}"/></linearGradient></defs>`;
+  if (kind === 'dark') return { defs: grad(AURORA_DARK), tile: 'dark', bg: '#0A1730',
+    a: `url(#${id})`, b: '#E0F7FF', ring: 'rgba(125,211,252,.35)', f1: '#67E8F9', f2: '#3B82F6', f3: 'rgba(255,255,255,.28)', f4: 'rgba(255,255,255,.14)' };
+  if (kind === 'light') return { defs: grad(AURORA), tile: 'light', bg: '#FFFFFF',
+    a: `url(#${id})`, b: '#0F172A', ring: 'rgba(14,165,233,.35)', f1: '#22D3EE', f2: '#2563EB', f3: '#CBD5E1', f4: '#94A3B8' };
+  if (kind === 'brand') return { defs: '', tile: 'brand', bg: 'transparent',
+    a: '#FFFFFF', b: '#FFFFFF', ring: 'rgba(255,255,255,.45)', f1: '#FFFFFF', f2: 'rgba(255,255,255,.75)', f3: 'rgba(255,255,255,.4)', f4: 'rgba(255,255,255,.25)' };
+  // Android 13 themed / iOS tinted: one colour on a soft tint.
+  return { defs: '', tile: 'mono', bg: '#DDE7F3',
+    a: '#1E3A5F', b: '#1E3A5F', ring: 'rgba(30,58,95,.4)', f1: '#1E3A5F', f2: '#1E3A5F', f3: 'rgba(30,58,95,.45)', f4: 'rgba(30,58,95,.3)' };
+}
+
+function tile(mark, kind, opts = {}) {
+  const c = scheme(kind);
+  let bg = '';
+  if (kind === 'dark') {
+    const id = 't' + (++uid);
+    bg = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0E2142"/><stop offset="1" stop-color="#060C19"/></linearGradient></defs>
+      <rect width="100" height="100" fill="url(#${id})"/>`;
+  } else if (kind === 'light') bg = '<rect width="100" height="100" fill="#FFFFFF"/>';
+  else if (kind === 'brand') {
+    const id = 't' + (++uid);
+    bg = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22D3EE"/><stop offset=".55" stop-color="#0EA5E9"/><stop offset="1" stop-color="#2563EB"/></linearGradient></defs>
+      <rect width="100" height="100" fill="url(#${id})"/>`;
+    c.bg = '#0EA5E9';
+  } else if (kind === 'mono') bg = '<rect width="100" height="100" fill="#DDE7F3"/>';
+  else if (kind === 'bare') { c.bg = opts.bg || '#fff'; }
+  const cls = opts.cls ? ` class="${opts.cls}"` : '';
+  return `<svg viewBox="0 0 100 100"${cls} xmlns="http://www.w3.org/2000/svg">${bg}${c.defs}${mark.draw(c)}</svg>`;
+}
+
+/* A bare mark (no tile) for the wordmark lockups. */
+function bare(mark, onDark) {
+  const c = scheme(onDark ? 'dark' : 'light');
+  c.bg = onDark ? '#0B1220' : '#F1F5F9';
+  return `<svg viewBox="12 12 76 76" xmlns="http://www.w3.org/2000/svg">${c.defs}${mark.draw(c)}</svg>`;
+}
+
+const conceptsEl = document.getElementById('concepts');
+marks.forEach((m, i) => {
+  const n = String(i + 1).padStart(2, '0');
+  conceptsEl.insertAdjacentHTML('beforeend', `
+  <article class="concept">
+    <div class="c-head"><span class="num">${n}</span><h2>${m.name}${m.pick ? '<span class="pick">My pick</span>' : ''}</h2><p>${m.note}</p></div>
+    <div class="c-body">
+      <div class="hero">${tile(m, 'dark')}</div>
+      <div>
+        <div class="grid">
+          <div class="cell"><div class="box">${tile(m, 'dark', { cls: 'r-ios' })}</div><label>iOS</label></div>
+          <div class="cell"><div class="box">${tile(m, 'dark', { cls: 'r-circle' })}</div><label>Android</label></div>
+          <div class="cell"><div class="box">${tile(m, 'light', { cls: 'r-light' })}</div><label>Light</label></div>
+          <div class="cell"><div class="box dark">${tile(m, 'brand', { cls: 'r-ios' })}</div><label>Brand fill</label></div>
+          <div class="cell"><div class="box tint">${tile(m, 'mono', { cls: 'r-circle' })}</div><label>Themed · one colour</label></div>
+          <div class="cell"><div class="box"><div class="sizes">${tile(m, 'dark')}${tile(m, 'dark')}${tile(m, 'dark')}</div></div><label>48 · 32 · 16 px</label></div>
+          <div class="cell"><div class="box dark"><div class="sizes">${tile(m, 'brand')}${tile(m, 'brand')}${tile(m, 'brand')}</div></div><label>Favicon on dark</label></div>
+          <div class="cell"><div class="box">${bare(m, false).replace('<svg', '<svg style="width:72px;height:72px"')}</div><label>Mark only</label></div>
+        </div>
+        <div class="lockups">
+          <div class="lock light">${bare(m, false)}<b>Meridian</b></div>
+          <div class="lock dark">${bare(m, true)}<b>Meridian</b></div>
+        </div>
+      </div>
+    </div>
+  </article>`);
+});
+
+/* Home-screen strips: iOS rounded squares, then Android circles + themed. */
+const homeIos = document.getElementById('home-ios');
+const homeAnd = document.getElementById('home-android');
+homeIos.insertAdjacentHTML('beforeend', `<div class="app"><img src="../../frontend/assets/icon.png" alt="">Meridian<small>current</small></div>`);
+marks.forEach((m, i) => {
+  homeIos.insertAdjacentHTML('beforeend', `<div class="app">${tile(m, 'dark')}Meridian<small>${String(i + 1).padStart(2, '0')} · iOS</small></div>`);
+  homeAnd.insertAdjacentHTML('beforeend', `<div class="app circle">${tile(m, 'dark')}Meridian<small>${String(i + 1).padStart(2, '0')} · Android</small></div>`);
+});
+homeAnd.insertAdjacentHTML('afterbegin', `<div class="app" style="opacity:0"></div>`);
+</script>
+</body>
+</html>

@@ -53,7 +53,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Final
 
-from app.alerts.expo import HttpPushTransport, default_transport
+from app.alerts.expo import default_transport
 from app.alerts.policy import Refusal
 from app.alerts.service import dispatch_for_devices
 from app.contracts.agents import AgentContext, AgentResult, AgentStatus, BaseAgent
@@ -127,8 +127,9 @@ class AlertDispatchAgent(BaseAgent):
                 metrics=metrics,
             )
         finally:
-            if isinstance(transport, HttpPushTransport):
-                await transport.aclose()
+            close = getattr(transport, "aclose", None)
+            if close is not None:
+                await close()
 
         metrics["devices"] = float(outcome.devices)
         metrics["candidates"] = float(outcome.candidates)

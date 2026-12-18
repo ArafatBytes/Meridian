@@ -5,7 +5,7 @@ import MapView, {
   Callout,
   Polyline,
   Circle,
-} from 'react-native-maps';
+} from '../platform/maps';
 
 /**
  * Which map engine to render with.

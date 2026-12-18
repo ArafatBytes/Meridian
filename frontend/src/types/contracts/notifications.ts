@@ -73,6 +73,9 @@ export interface NotificationConfig {
   devices: { active: number; disabled: number; located: number };
   /** The error from the most recent rejected send, or null. */
   last_rejection: string | null;
+  /** Web push (browsers). Absent on a server that predates it. */
+  web_push_enabled?: boolean;
+  web_subscriptions?: number;
 }
 
 /**
@@ -118,6 +121,15 @@ export interface PushDiagnosis {
    * check-in is the same thing. See `features/alerts/background.ts`.
    */
   batteryOptimized: boolean | null;
+  /** Browser-only facts, set by the web service and absent on native. */
+  web?: {
+    supported: boolean;
+    isIos: boolean;
+    standalone: boolean;
+    needsInstall: boolean;
+    permission: 'granted' | 'denied' | 'default' | 'unsupported';
+    subscribed: boolean;
+  };
 }
 
 /**

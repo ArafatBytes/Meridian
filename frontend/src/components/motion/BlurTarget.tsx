@@ -134,6 +134,12 @@ const BlurTargetContext = createContext<BlurTargetValue | null>(null);
  * blur there instead, which is the right trade — an older phone gets the tinted
  * fill and keeps its frame rate, and everything from Android 12 up gets glass.
  */
+/**
+ * iOS blurs with a native effect view, and the web with CSS `backdrop-filter`
+ * (expo-blur renders a div): neither needs a nominated target. Only Android does.
+ */
+const NO_TARGET_NEEDED = Platform.OS === 'ios' || Platform.OS === 'web';
+
 export const BLUR_METHOD: BlurMethod = 'dimezisBlurViewSdk31Plus';
 
 /**
@@ -231,7 +237,7 @@ export const ClaimBlurTarget: React.FC<ViewProps & { active: boolean }> = ({
 
   useLayoutEffect(claim, [claim]);
 
-  if (!context || Platform.OS === 'ios') {
+  if (!context || NO_TARGET_NEEDED) {
     return (
       <View style={style} {...rest}>
         {children}
@@ -263,7 +269,7 @@ export const ClaimBlurTarget: React.FC<ViewProps & { active: boolean }> = ({
 export function useBlurTarget(): React.RefObject<View | null> | null {
   const value = useContext(BlurTargetContext);
   // iOS blurs with a real UIVisualEffectView and needs no target at all.
-  if (Platform.OS === 'ios') return null;
+  if (NO_TARGET_NEEDED) return null;
   if (!value || !value.ready) return null;
   return value.target;
 }
@@ -288,7 +294,7 @@ export function useBlurTarget(): React.RefObject<View | null> | null {
  */
 export function useHasBlur(): boolean {
   const target = useBlurTarget();
-  return Platform.OS === 'ios' || Boolean(target);
+  return NO_TARGET_NEEDED || Boolean(target);
 }
 
 export function useBlurProps(): {
@@ -296,7 +302,7 @@ export function useBlurProps(): {
   blurTarget?: React.RefObject<View | null>;
 } {
   const target = useBlurTarget();
-  if (Platform.OS === 'ios') return {};
+  if (NO_TARGET_NEEDED) return {};
   if (!target) return {};
   return { blurMethod: BLUR_METHOD, blurTarget: target };
 }

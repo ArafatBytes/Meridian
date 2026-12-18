@@ -98,13 +98,31 @@ class Settings(BaseSettings):
     # CORS
     ALLOWED_ORIGINS: List[str] = ["http://localhost:3000"]
     
-    # SMS Gateways
-    CLOUDWAVEBD_API_KEY: str = ""
-    CLOUDWAVEBD_SENDER_ID: str = "Meridian"
-    CLOUDWAVEBD_API_URL: str = ""
-    TWILIO_ACCOUNT_SID: str = ""
-    TWILIO_AUTH_TOKEN: str = ""
-    TWILIO_PHONE_NUMBER: str = ""
+    # SMS Safety Net -- Applink (hSenid Mobile, Banglalink network).
+    #
+    # Replaces the CloudWaveBD and Twilio settings that sat here unused: nothing
+    # in the codebase ever sent through either. Applink is the only SMS path.
+    #
+    # Both credentials empty means the feature is OFF: the user endpoints answer
+    # 503 and nothing is ever sent. That is the default for every environment
+    # except the one server whose IP Applink has allow-listed -- a call from
+    # anywhere else fails with E1303 regardless.
+    #
+    # APPLINK_BASE_URL points at the hSenid mock server in local testing
+    # (`node scripts/mock-applink.mjs` in the Applink skill, port 8089).
+    APPLINK_APP_ID: str = ""
+    APPLINK_PASSWORD: str = ""
+    APPLINK_BASE_URL: str = "https://api.applink.com.bd"
+    APPLINK_SHORT_CODE: str = "21213"
+    APPLINK_KEYWORD: str = "meridian"
+    # What one day of the SMS plan costs the person subscribing, tax included, in
+    # the words shown to them. Shown before anyone is asked to subscribe, because
+    # Applink's own "reply A" prompt does not state it. Must match the price in
+    # Applink's welcome SMS: update it whenever the console price changes.
+    APPLINK_PRICE: str = "Tk 1.39 a day incl. tax"
+    # 30s, not 15: live test 26 Nov, an MT send took longer than 15s to answer
+    # but WAS delivered, so a short timeout records delivered SMS as failed.
+    APPLINK_TIMEOUT_SECONDS: float = 30.0
     
     # Firebase
     FIREBASE_CREDENTIALS_PATH: str = "./firebase-credentials.json"
@@ -367,6 +385,25 @@ class Settings(BaseSettings):
     # Only needed when the Expo project has "enhanced security for push
     # notifications" switched on, which is off by default. Harmless when empty.
     EXPO_ACCESS_TOKEN: str = ""
+
+    # Web push (browsers), the second channel next to Expo. All three must be set
+    # or the channel is off: an empty value is "web push disabled", not an error,
+    # so the API starts unchanged on a server that has not been given keys yet.
+    # Generate a keypair once with `vapid --gen` (comes with pywebpush) and keep
+    # the private key out of git. The public key is served to browsers by
+    # GET /notifications/web-push/key, so the app bundle needs no copy of it.
+    WEB_PUSH_VAPID_PUBLIC_KEY: str = ""
+    WEB_PUSH_VAPID_PRIVATE_KEY: str = ""
+    # A contact for the push services, `mailto:you@example.com` or an https URL.
+    WEB_PUSH_SUBJECT: str = ""
+
+    @property
+    def WEB_PUSH_ENABLED(self) -> bool:
+        return bool(
+            self.WEB_PUSH_VAPID_PUBLIC_KEY.strip()
+            and self.WEB_PUSH_VAPID_PRIVATE_KEY.strip()
+            and self.WEB_PUSH_SUBJECT.strip()
+        )
 
     # The cap S16 asks for by name: "a documented rate cap per user per hour,
     # from day one, with a test". The test is

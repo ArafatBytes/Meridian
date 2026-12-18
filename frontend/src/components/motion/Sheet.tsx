@@ -53,6 +53,7 @@ import {
 
 import { useTheme } from '../../theme/ThemeProvider';
 import { Glass } from './Glass';
+import { useIsWide } from '../../platform/responsive';
 
 export type SheetVariant = 'center' | 'bottom';
 
@@ -111,7 +112,11 @@ export const Sheet: React.FC<SheetProps> = ({
   avoidKeyboard = false,
 }) => {
   const { t, space, radius } = useTheme();
-  const bottom = variant === 'bottom';
+  // A bottom sheet is a phone gesture. On a wide browser window it would be a
+  // 1400 px strip hugging the bottom edge, so it becomes a centred card.
+  const wide = useIsWide();
+  const bottom = variant === 'bottom' && !wide;
+  const wideBottom = variant === 'bottom' && wide;
   const Frame = avoidKeyboard ? KeyboardAvoidingView : View;
 
   return (
@@ -172,11 +177,12 @@ export const Sheet: React.FC<SheetProps> = ({
           blur={false}
           opaque
           elevated
-          radius={radiusProp ?? (bottom ? radius.sheet : radius.card)}
+          radius={radiusProp ?? (bottom || wideBottom ? radius.sheet : radius.card)}
           padding={padding}
           contentStyle={contentStyle}
           style={[
             bottom ? styles.bottomPane : styles.centerPane,
+            wideBottom ? styles.wideBottomPane : null,
             style,
           ]}
         >
@@ -197,6 +203,7 @@ const styles = StyleSheet.create({
     // about 60 characters stops being comfortable however wide the screen is.
     maxWidth: 420,
   },
+  wideBottomPane: { maxWidth: 560, maxHeight: '86%' },
   bottomPane: {
     width: '100%',
     maxHeight: '78%',
